@@ -1,1 +1,17 @@
-/* You can add global styles to this file, and also import other style files */
+@import '@bryntum/scheduler-community/scheduler.css';
+@import '@bryntum/scheduler-community/stockholm.css';
+
+html,
+body {
+	width: 100%;
+	height: 100%;
+	margin: 0;
+}
+
+body {
+	font-family: Arial, sans-serif;
+}
+
+* {
+	box-sizing: border-box;
+}
