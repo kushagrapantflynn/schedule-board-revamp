@@ -62,6 +62,8 @@ export class AppComponent implements AfterViewInit, OnDestroy {
       startDate,
       endDate,
       viewPreset: 'weekAndDay',
+      timeResolution: { unit: 'minute', increment: 15 },
+      snap: true,
       rowHeight: 64,
       columns: [{ text: 'Resource', field: 'name', width: 140 }],
       resources: this.resources,
