@@ -74,28 +74,33 @@ export class AppComponent implements AfterViewInit, OnDestroy {
       targetSelector: '.project-card',
       dropTargetSelector: '.b-sch-time-axis-cell',
       cloneTarget: true,
-      onDrag: ({ event }) => {
-        this.draggedStartDate = this.scheduler?.getDateFromDomEvent(event, 'floor') ?? null;
-      },
-      onDrop: ({ context }) => {
-        const projectId = Number(context.element.dataset['projectId']);
-        const project = this.projects.find(item => item.id === projectId);
-        const resource = this.scheduler?.resolveResourceRecord(context.target);
-        const startDate = this.draggedStartDate;
+      constrain: false,
+      listeners: {
+        drag: ({ event }) => {
+          this.draggedStartDate = this.scheduler?.getDateFromDomEvent(event, 'floor') ?? null;
+        },
+        drop: ({ context }) => {
+          const projectId = Number(context.element.dataset['projectId']);
+          const project = this.projects.find(item => item.id === projectId);
+          const resource = this.scheduler?.resolveResourceRecord(context.target);
+          const startDate = this.draggedStartDate;
 
-        if (!project || !resource || !startDate) {
-          return;
+          this.draggedStartDate = null;
+
+          if (!context.valid || !project || !resource || !startDate) {
+            return;
+          }
+
+          const endDate = new Date(startDate);
+          endDate.setDate(endDate.getDate() + 1);
+
+          this.scheduler?.eventStore.add({
+            name: project.name,
+            startDate,
+            endDate,
+            resourceId: resource.id
+          });
         }
-
-        const endDate = new Date(startDate);
-        endDate.setDate(endDate.getDate() + 1);
-
-        this.scheduler?.eventStore.add({
-          name: project.name,
-          startDate,
-          endDate,
-          resourceId: resource.id
-        });
       }
     });
   }
