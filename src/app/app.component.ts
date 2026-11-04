@@ -1,8 +1,9 @@
-import { isPlatformBrowser } from '@angular/common';
+import { isPlatformBrowser, NgFor } from '@angular/common';
 import { AfterViewInit, Component, ElementRef, Inject, OnDestroy, PLATFORM_ID, ViewChild } from '@angular/core';
-import { DragHelper } from '@bryntum/core-community';
-import '@bryntum/grid-community';
-import { Scheduler } from '@bryntum/scheduler-community';
+import { DragHelper, Scheduler } from '@bryntum/schedulerpro';
+
+type ProjectDragEvent = Parameters<Exclude<DragHelper['onDrag'], string>>[0];
+type ProjectDropEvent = Parameters<Exclude<DragHelper['onDrop'], string>>[0];
 
 interface Project {
   id: number;
@@ -19,9 +20,9 @@ interface Resource {
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [],
+  imports: [NgFor],
   templateUrl: './app.component.html',
-  styleUrl: './app.component.scss'
+  styleUrls: ['./app.component.scss']
 })
 export class AppComponent implements AfterViewInit, OnDestroy {
   @ViewChild('projectList', { static: true })
@@ -76,25 +77,26 @@ export class AppComponent implements AfterViewInit, OnDestroy {
       appendTo: this.schedulerHost.nativeElement,
       startDate,
       endDate,
-      viewPreset: 'weekAndDay',
-      timeResolution: { unit: 'minute', increment: 15 },
+      viewPreset: {
+        base: 'weekAndDay',
+        timeResolution: { unit: 'minute', increment: 15 }
+      },
       snap: true,
       rowHeight: 64,
-      columns: [{ text: 'Resource', field: 'name', width: 180, tree: true }],
+      columns: [{ type: 'tree', text: 'Resource', field: 'name', width: 180 }],
       features: { tree: true },
       resources: this.resources,
       events: []
     });
 
     this.projectDrag = new DragHelper({
-      target: this.projectList.nativeElement,
-      outerElement: this.schedulerHost.nativeElement.closest('.container') as HTMLElement,
+      outerElement: this.projectList.nativeElement.closest('.container') as HTMLElement,
       targetSelector: '.project-card',
-      dropTargetSelector: '.b-sch-time-axis-cell',
+      dropTargetSelector: '.b-sch-timeaxis-cell',
       cloneTarget: true,
       constrain: false,
       listeners: {
-        drag: ({ context, event }) => {
+        drag: ({ context, event }: ProjectDragEvent) => {
           this.draggedStartDate = this.scheduler?.getDateFromDomEvent(event, 'floor') ?? null;
           const resource = this.scheduler?.resolveResourceRecord(context.target);
 
@@ -102,7 +104,7 @@ export class AppComponent implements AfterViewInit, OnDestroy {
             context.valid = false;
           }
         },
-        drop: ({ context }) => {
+        drop: ({ context }: ProjectDropEvent) => {
           const projectId = Number(context.element.dataset['projectId']);
           const project = this.projects.find(item => item.id === projectId);
           const resource = this.scheduler?.resolveResourceRecord(context.target);

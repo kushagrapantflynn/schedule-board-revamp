@@ -14,16 +14,24 @@ describe('AppComponent', () => {
     expect(app).toBeTruthy();
   });
 
-  it(`should have the 'schedule-board-revamp' title`, () => {
-    const fixture = TestBed.createComponent(AppComponent);
-    const app = fixture.componentInstance;
-    expect(app.title).toEqual('schedule-board-revamp');
-  });
-
-  it('should render title', () => {
+  it('should render all project cards', () => {
     const fixture = TestBed.createComponent(AppComponent);
     fixture.detectChanges();
     const compiled = fixture.nativeElement as HTMLElement;
-    expect(compiled.querySelector('h1')?.textContent).toContain('Hello, schedule-board-revamp');
+    const cards = compiled.querySelectorAll<HTMLElement>('.project-card');
+
+    expect(cards.length).toBe(fixture.componentInstance.projects.length);
+    fixture.componentInstance.projects.forEach((project, index) => {
+      expect(cards[index].dataset['projectId']).toBe(String(project.id));
+      expect(cards[index].textContent).toContain(project.name);
+    });
+  });
+
+  it('should initialize the scheduler', () => {
+    const fixture = TestBed.createComponent(AppComponent);
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+    expect(compiled.querySelector('.scheduler-header h1')?.textContent).toBe('Scheduler');
+    expect(compiled.querySelector('.scheduler-host .b-scheduler')).not.toBeNull();
   });
 });

@@ -1,10 +1,12 @@
 # ScheduleBoardRevamp
 
-This project was generated with [Angular CLI](https://github.com/angular/angular-cli) version 18.2.21.
+This project uses Angular 16.2 and Bryntum Scheduler Pro 5.6.5.
 
 ## Development server
 
-Run `ng serve` for a dev server. Navigate to `http://localhost:4200/`. The application will automatically reload if you change any of the source files.
+Run `npm start` for a dev server. Navigate to `http://localhost:4200/`. The application will automatically reload if you change any of the source files.
+
+The application is client-rendered. The legacy SSR entry points are not included in the application build.
 
 ## Code scaffolding
 

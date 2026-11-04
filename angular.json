@@ -28,13 +28,14 @@
             "assets": [
               {
                 "glob": "**/*",
-                "input": "public"
+                "input": "public",
+                "output": "/"
               }
             ],
-              "styles": [
-                "src/styles.scss"
-              ],
-              "scripts": []
+            "styles": [
+              "src/styles.scss"
+            ],
+            "scripts": []
           },
           "configurations": {
             "production": {
@@ -64,10 +65,10 @@
           "builder": "@angular-devkit/build-angular:dev-server",
           "configurations": {
             "production": {
-              "buildTarget": "schedule-board-revamp:build:production"
+              "browserTarget": "schedule-board-revamp:build:production"
             },
             "development": {
-              "buildTarget": "schedule-board-revamp:build:development"
+              "browserTarget": "schedule-board-revamp:build:development"
             }
           },
           "defaultConfiguration": "development"
@@ -87,7 +88,8 @@
             "assets": [
               {
                 "glob": "**/*",
-                "input": "public"
+                "input": "public",
+                "output": "/"
               }
             ],
             "styles": [

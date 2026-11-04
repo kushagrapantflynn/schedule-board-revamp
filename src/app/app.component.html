@@ -6,12 +6,10 @@
     </header>
     <div #projectList class="project-list"> 
       <!-- Analogous to our summary-list component -->
-      @for (project of projects; track project.id) {
-        <div class="project-card" [attr.data-project-id]="project.id">
-          <span class="drag-grip" aria-hidden="true">&#8942;&#8942;</span>
-          <span>{{ project.name }}</span>
-        </div>
-      }
+      <div *ngFor="let project of projects" class="project-card" [attr.data-project-id]="project.id">
+        <span class="drag-grip" aria-hidden="true">&#8942;&#8942;</span>
+        <span>{{ project.name }}</span>
+      </div>
     </div>
   </aside>
 
