@@ -28,6 +28,23 @@ interface ProjectTimeRange {
   endDate: Date;
 }
 
+type PreviewDateMapper = (
+  xy: [number, number],
+  roundingMethod: 'floor' | 'ceil',
+  local: false,
+  allowOutOfRange: true
+) => Date;
+
+export function getProjectTimeRangeFromPreview(
+  getDateFromXY: PreviewDateMapper,
+  rect: Pick<DOMRect, 'left' | 'right' | 'top'>
+): ProjectTimeRange {
+  return {
+    startDate: getDateFromXY([rect.left, rect.top], 'floor', false, true),
+    endDate: getDateFromXY([rect.right, rect.top], 'ceil', false, true)
+  };
+}
+
 export function captureProjectTimes(
   eventRecords: readonly ProjectTimeRecord[]
 ): Map<number | string, ProjectTimeRange> {
@@ -125,7 +142,7 @@ export class AppComponent implements AfterViewInit, OnDestroy {
 
   private scheduler?: Scheduler;
   private projectDrag?: DragHelper;
-  private draggedStartDate: Date | null = null;
+  private draggedProjectTimeRange: ProjectTimeRange | null = null;
   private copiedProjectTimes = new Map<number | string, ProjectTimeRange>();
   private readonly weekViewPreset = {
     base: 'weekAndDay',
@@ -178,8 +195,15 @@ export class AppComponent implements AfterViewInit, OnDestroy {
       cloneTarget: true,
       constrain: false,
       listeners: {
-        drag: ({ event }: ProjectDragEvent) => {
-          this.draggedStartDate = this.scheduler?.getDateFromDomEvent(event, 'floor') ?? null;
+        drag: ({ context }: ProjectDragEvent) => {
+          if (this.scheduler) {
+            this.draggedProjectTimeRange = getProjectTimeRangeFromPreview(
+              this.scheduler.getDateFromXY.bind(this.scheduler),
+              context.element.getBoundingClientRect()
+            );
+          } else {
+            this.draggedProjectTimeRange = null;
+          }
         },
         drop: ({ context }: ProjectDropEvent) => {
           const projectId = Number(context.element.dataset['projectId']);
@@ -188,22 +212,19 @@ export class AppComponent implements AfterViewInit, OnDestroy {
           const resourceIds = resource
             ? getProjectAssignmentResourceIds(resource.id, this.resources)
             : [];
-          const startDate = this.draggedStartDate;
+          const timeRange = this.draggedProjectTimeRange;
 
-          this.draggedStartDate = null;
+          this.draggedProjectTimeRange = null;
 
-          if (!context.valid || !project || !resourceIds.length || !startDate) {
+          if (!context.valid || !project || !resourceIds.length || !timeRange) {
             return;
           }
-
-          const endDate = new Date(startDate);
-          endDate.setDate(endDate.getDate() + 1);
 
           for (const resourceId of resourceIds) {
             this.scheduler?.eventStore.add({
               name: project.name,
-              startDate,
-              endDate,
+              startDate: timeRange.startDate,
+              endDate: timeRange.endDate,
               resourceId
             });
           }

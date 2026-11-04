@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import {
   AppComponent,
   captureProjectTimes,
+  getProjectTimeRangeFromPreview,
   getProjectAssignmentResourceIds,
   restoreProjectTimes
 } from './app.component';
@@ -50,6 +51,25 @@ describe('AppComponent', () => {
     expect(pasted.endDate).toEqual(originalEnd);
     expect(original.startDate).toEqual(originalStart);
     expect(original.endDate).toEqual(originalEnd);
+  });
+
+  it('should derive project dates from the drag preview edges', () => {
+    const startDate = new Date(2026, 10, 4, 9);
+    const endDate = new Date(2026, 10, 5, 15);
+    const getDateFromXY = jasmine.createSpy()
+      .and.returnValues(startDate, endDate);
+
+    const timeRange = getProjectTimeRangeFromPreview(getDateFromXY, {
+      left: 120,
+      right: 360,
+      top: 48
+    });
+
+    expect(timeRange).toEqual({ startDate, endDate });
+    expect(getDateFromXY.calls.allArgs()).toEqual([
+      [[120, 48], 'floor', false, true],
+      [[360, 48], 'ceil', false, true]
+    ]);
   });
 
   it('should assign a crew project to every person under that crew', () => {
