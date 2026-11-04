@@ -1,6 +1,7 @@
 import { isPlatformBrowser } from '@angular/common';
 import { AfterViewInit, Component, ElementRef, Inject, OnDestroy, PLATFORM_ID, ViewChild } from '@angular/core';
 import { DragHelper } from '@bryntum/core-community';
+import '@bryntum/grid-community';
 import { Scheduler } from '@bryntum/scheduler-community';
 
 interface Project {
@@ -9,8 +10,10 @@ interface Project {
 }
 
 interface Resource {
-  id: number;
+  id: number | string;
   name: string;
+  children?: Resource[];
+  expanded?: boolean;
 }
 
 @Component({
@@ -34,9 +37,21 @@ export class AppComponent implements AfterViewInit, OnDestroy {
   ];
 
   private readonly resources: Resource[] = [
-    { id: 1, name: 'Bob' },
-    { id: 2, name: 'Alice' },
-    { id: 3, name: 'John' }
+    {
+      id: 'north-crew',
+      name: 'North Crew',
+      expanded: true,
+      children: [
+        { id: 1, name: 'Bob' },
+        { id: 2, name: 'Alice' }
+      ]
+    },
+    {
+      id: 'south-crew',
+      name: 'South Crew',
+      expanded: true,
+      children: [{ id: 3, name: 'John' }]
+    }
   ];
 
   private scheduler?: Scheduler;
@@ -65,7 +80,8 @@ export class AppComponent implements AfterViewInit, OnDestroy {
       timeResolution: { unit: 'minute', increment: 15 },
       snap: true,
       rowHeight: 64,
-      columns: [{ text: 'Resource', field: 'name', width: 140 }],
+      columns: [{ text: 'Resource', field: 'name', width: 180, tree: true }],
+      features: { tree: true },
       resources: this.resources,
       events: []
     });
@@ -78,8 +94,13 @@ export class AppComponent implements AfterViewInit, OnDestroy {
       cloneTarget: true,
       constrain: false,
       listeners: {
-        drag: ({ event }) => {
+        drag: ({ context, event }) => {
           this.draggedStartDate = this.scheduler?.getDateFromDomEvent(event, 'floor') ?? null;
+          const resource = this.scheduler?.resolveResourceRecord(context.target);
+
+          if (resource && !resource.isLeaf) {
+            context.valid = false;
+          }
         },
         drop: ({ context }) => {
           const projectId = Number(context.element.dataset['projectId']);
@@ -89,7 +110,7 @@ export class AppComponent implements AfterViewInit, OnDestroy {
 
           this.draggedStartDate = null;
 
-          if (!context.valid || !project || !resource || !startDate) {
+          if (!context.valid || !project || !resource?.isLeaf || !startDate) {
             return;
           }
 

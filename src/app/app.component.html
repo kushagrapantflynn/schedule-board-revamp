@@ -4,7 +4,8 @@
       <h1>Projects</h1>
       <span>{{ projects.length }}</span>
     </header>
-    <div #projectList class="project-list">
+    <div #projectList class="project-list"> 
+      <!-- Analogous to our summary-list component -->
       @for (project of projects; track project.id) {
         <div class="project-card" [attr.data-project-id]="project.id">
           <span class="drag-grip" aria-hidden="true">&#8942;&#8942;</span>
@@ -15,6 +16,7 @@
   </aside>
 
   <section class="scheduler" aria-label="Schedule">
+    <!-- Analogous to our schedule-board-content-area container -->
     <header class="panel-header scheduler-header">
       <h1>Scheduler</h1>
     </header>
