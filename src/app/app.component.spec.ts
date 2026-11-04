@@ -4,9 +4,10 @@ import {
   captureProjectTimes,
   getProjectTimeRangeFromPreview,
   getProjectAssignmentResourceIds,
+  filterPeopleToAdd,
   restoreProjectTimes
 } from './app.component';
-import { Scheduler } from '@bryntum/schedulerpro';
+import { Model, Scheduler } from '@bryntum/schedulerpro';
 
 describe('AppComponent', () => {
   beforeEach(async () => {
@@ -95,6 +96,55 @@ describe('AppComponent', () => {
 
     expect(getProjectAssignmentResourceIds('north-crew', resources)).toEqual([1, 2]);
     expect(getProjectAssignmentResourceIds(1, resources)).toEqual([1]);
+  });
+
+  it('should filter people already in a crew and match search text', () => {
+    const people = [
+      { id: 1, name: 'Bob' },
+      { id: 2, name: 'Alice' },
+      { id: 3, name: 'John' }
+    ];
+
+    expect(filterPeopleToAdd(people, ' jo ', personId => personId === 1)).toEqual([
+      { id: 3, name: 'John' }
+    ]);
+  });
+
+  it('should add a person to another crew without removing them from their current crew', () => {
+    const fixture = TestBed.createComponent(AppComponent);
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+    const addButton = compiled.querySelector<HTMLButtonElement>('.crew-add-button');
+    if (!addButton) {
+      throw new Error('Crew add button not found');
+    }
+
+    addButton.click();
+    fixture.detectChanges();
+
+    const johnOption = Array.from(compiled.querySelectorAll<HTMLButtonElement>('.crew-person-option'))
+      .find(option => option.textContent?.trim() === 'John');
+    if (!johnOption) {
+      throw new Error('John was not available to add');
+    }
+    johnOption.click();
+    fixture.detectChanges();
+
+    const schedulerHost = compiled.querySelector<HTMLElement>('.b-scheduler');
+    if (!schedulerHost) {
+      throw new Error('Scheduler element not found');
+    }
+    const scheduler = Scheduler.fromElement(schedulerHost);
+    if (!(scheduler instanceof Scheduler)) {
+      throw new Error('Scheduler instance not found');
+    }
+
+    const northCrew = scheduler.resourceStore.getById('north-crew');
+    const southCrew = scheduler.resourceStore.getById('south-crew');
+    expect(Array.isArray(northCrew.children)).toBeTrue();
+    expect((northCrew.children as Model[]).some(child => child.get('name') === 'John')).toBeTrue();
+    expect(southCrew.contains(3)).toBeTrue();
+    expect(compiled.querySelector('.crew-picker')).toBeNull();
   });
 
   it('should initialize the scheduler', () => {

@@ -26,4 +26,38 @@
     </header>
     <div #schedulerHost class="scheduler-host"></div>
   </section>
+
+  <div
+    *ngIf="activeCrewId !== null"
+    class="crew-picker-backdrop"
+    (click)="closeCrewPeoplePicker()"
+    aria-hidden="true">
+  </div>
+  <section
+    *ngIf="activeCrewId !== null"
+    class="crew-picker"
+    [style.left.px]="crewPickerPosition.left"
+    [style.top.px]="crewPickerPosition.top"
+    [attr.aria-label]="'Add a person to ' + activeCrewName">
+    <header class="crew-picker-header">
+      <strong>Add to {{ activeCrewName }}</strong>
+      <button type="button" class="crew-picker-close" aria-label="Close" (click)="closeCrewPeoplePicker()">×</button>
+    </header>
+    <input
+      type="search"
+      class="crew-search"
+      placeholder="Search people"
+      [value]="crewSearchQuery"
+      (input)="updateCrewSearchQuery($event)">
+    <div class="crew-search-results">
+      <button
+        *ngFor="let person of availablePeople"
+        type="button"
+        class="crew-person-option"
+        (click)="addPersonToCrew(person)">
+        {{ person.name }}
+      </button>
+      <p *ngIf="availablePeople.length === 0" class="crew-no-results">No matching people available.</p>
+    </div>
+  </section>
 </main>
