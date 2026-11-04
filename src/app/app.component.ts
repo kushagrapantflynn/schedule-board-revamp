@@ -17,6 +17,46 @@ interface Resource {
   expanded?: boolean;
 }
 
+interface ProjectTimeRecord {
+  id: number | string;
+  startDate: Date;
+  endDate: Date;
+}
+
+interface ProjectTimeRange {
+  startDate: Date;
+  endDate: Date;
+}
+
+export function captureProjectTimes(
+  eventRecords: readonly ProjectTimeRecord[]
+): Map<number | string, ProjectTimeRange> {
+  return new Map(eventRecords.map(event => [
+    event.id,
+    {
+      startDate: new Date(event.startDate),
+      endDate: new Date(event.endDate)
+    }
+  ]));
+}
+
+export function restoreProjectTimes(
+  eventRecords: readonly ProjectTimeRecord[],
+  pastedEventRecords: readonly ProjectTimeRecord[],
+  copiedTimes: ReadonlyMap<number | string, ProjectTimeRange>
+): void {
+  pastedEventRecords.forEach((pastedEvent, index) => {
+    const sourceEvent = eventRecords[index];
+    if (sourceEvent) {
+      const copiedTime = copiedTimes.get(sourceEvent.id);
+      if (copiedTime) {
+        pastedEvent.startDate = new Date(copiedTime.startDate);
+        pastedEvent.endDate = new Date(copiedTime.endDate);
+      }
+    }
+  });
+}
+
 @Component({
   selector: 'app-root',
   standalone: true,
@@ -58,6 +98,7 @@ export class AppComponent implements AfterViewInit, OnDestroy {
   private scheduler?: Scheduler;
   private projectDrag?: DragHelper;
   private draggedStartDate: Date | null = null;
+  private copiedProjectTimes = new Map<number | string, ProjectTimeRange>();
   private readonly weekViewPreset = {
     base: 'weekAndDay',
     timeResolution: { unit: 'minute' as const, increment: 15 }
@@ -80,7 +121,24 @@ export class AppComponent implements AfterViewInit, OnDestroy {
       snap: true,
       rowHeight: 64,
       columns: [{ type: 'tree', text: 'Resource', field: 'name', width: 180 }],
-      features: { tree: true },
+      features: {
+        tree: true,
+        eventCopyPaste: true
+      },
+      listeners: {
+        copy: ({ eventRecords }: { eventRecords: ProjectTimeRecord[] }) => {
+          this.copiedProjectTimes = captureProjectTimes(eventRecords);
+        },
+        paste: ({
+          eventRecords,
+          pastedEventRecords
+        }: {
+          eventRecords: ProjectTimeRecord[];
+          pastedEventRecords: ProjectTimeRecord[];
+        }) => {
+          restoreProjectTimes(eventRecords, pastedEventRecords, this.copiedProjectTimes);
+        }
+      },
       resources: this.resources,
       events: []
     });

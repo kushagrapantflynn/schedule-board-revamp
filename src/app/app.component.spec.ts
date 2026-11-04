@@ -1,5 +1,9 @@
 import { TestBed } from '@angular/core/testing';
-import { AppComponent } from './app.component';
+import {
+  AppComponent,
+  captureProjectTimes,
+  restoreProjectTimes
+} from './app.component';
 import { Scheduler } from '@bryntum/schedulerpro';
 
 describe('AppComponent', () => {
@@ -26,6 +30,25 @@ describe('AppComponent', () => {
       expect(cards[index].dataset['projectId']).toBe(String(project.id));
       expect(cards[index].textContent).toContain(project.name);
     });
+  });
+
+  it('should retain the original project dates when pasted to another person', () => {
+    const originalStart = new Date(2026, 10, 4, 9, 15);
+    const originalEnd = new Date(2026, 10, 4, 11, 45);
+    const original = { id: 101, startDate: originalStart, endDate: originalEnd };
+    const copiedTimes = captureProjectTimes([original]);
+    const pasted = {
+      id: 101,
+      startDate: new Date(2026, 10, 5, 14),
+      endDate: new Date(2026, 10, 5, 16, 30)
+    };
+
+    restoreProjectTimes([original], [pasted], copiedTimes);
+
+    expect(pasted.startDate).toEqual(originalStart);
+    expect(pasted.endDate).toEqual(originalEnd);
+    expect(original.startDate).toEqual(originalStart);
+    expect(original.endDate).toEqual(originalEnd);
   });
 
   it('should initialize the scheduler', () => {
