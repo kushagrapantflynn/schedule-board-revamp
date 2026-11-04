@@ -57,6 +57,34 @@ export function restoreProjectTimes(
   });
 }
 
+export function getProjectAssignmentResourceIds(
+  resourceId: number | string,
+  resources: readonly Resource[]
+): (number | string)[] {
+  const findResource = (items: readonly Resource[]): Resource | undefined => {
+    for (const resource of items) {
+      if (resource.id === resourceId) {
+        return resource;
+      }
+
+      const childResource = resource.children && findResource(resource.children);
+      if (childResource) {
+        return childResource;
+      }
+    }
+
+    return undefined;
+  };
+
+  const getLeafResourceIds = (resource: Resource): (number | string)[] =>
+    resource.children?.length
+      ? resource.children.flatMap(getLeafResourceIds)
+      : [resource.id];
+
+  const resource = findResource(resources);
+  return resource ? getLeafResourceIds(resource) : [];
+}
+
 @Component({
   selector: 'app-root',
   standalone: true,
@@ -150,35 +178,35 @@ export class AppComponent implements AfterViewInit, OnDestroy {
       cloneTarget: true,
       constrain: false,
       listeners: {
-        drag: ({ context, event }: ProjectDragEvent) => {
+        drag: ({ event }: ProjectDragEvent) => {
           this.draggedStartDate = this.scheduler?.getDateFromDomEvent(event, 'floor') ?? null;
-          const resource = this.scheduler?.resolveResourceRecord(context.target);
-
-          if (resource && !resource.isLeaf) {
-            context.valid = false;
-          }
         },
         drop: ({ context }: ProjectDropEvent) => {
           const projectId = Number(context.element.dataset['projectId']);
           const project = this.projects.find(item => item.id === projectId);
           const resource = this.scheduler?.resolveResourceRecord(context.target);
+          const resourceIds = resource
+            ? getProjectAssignmentResourceIds(resource.id, this.resources)
+            : [];
           const startDate = this.draggedStartDate;
 
           this.draggedStartDate = null;
 
-          if (!context.valid || !project || !resource?.isLeaf || !startDate) {
+          if (!context.valid || !project || !resourceIds.length || !startDate) {
             return;
           }
 
           const endDate = new Date(startDate);
           endDate.setDate(endDate.getDate() + 1);
 
-          this.scheduler?.eventStore.add({
-            name: project.name,
-            startDate,
-            endDate,
-            resourceId: resource.id
-          });
+          for (const resourceId of resourceIds) {
+            this.scheduler?.eventStore.add({
+              name: project.name,
+              startDate,
+              endDate,
+              resourceId
+            });
+          }
         }
       }
     });

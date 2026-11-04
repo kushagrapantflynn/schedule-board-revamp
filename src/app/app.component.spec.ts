@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import {
   AppComponent,
   captureProjectTimes,
+  getProjectAssignmentResourceIds,
   restoreProjectTimes
 } from './app.component';
 import { Scheduler } from '@bryntum/schedulerpro';
@@ -49,6 +50,31 @@ describe('AppComponent', () => {
     expect(pasted.endDate).toEqual(originalEnd);
     expect(original.startDate).toEqual(originalStart);
     expect(original.endDate).toEqual(originalEnd);
+  });
+
+  it('should assign a crew project to every person under that crew', () => {
+    const resources = [
+      {
+        id: 'north-crew',
+        name: 'North Crew',
+        children: [
+          { id: 1, name: 'Bob' },
+          {
+            id: 'team',
+            name: 'Team',
+            children: [{ id: 2, name: 'Alice' }]
+          }
+        ]
+      },
+      {
+        id: 'south-crew',
+        name: 'South Crew',
+        children: [{ id: 3, name: 'John' }]
+      }
+    ];
+
+    expect(getProjectAssignmentResourceIds('north-crew', resources)).toEqual([1, 2]);
+    expect(getProjectAssignmentResourceIds(1, resources)).toEqual([1]);
   });
 
   it('should initialize the scheduler', () => {

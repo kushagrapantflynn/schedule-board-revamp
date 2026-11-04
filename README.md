@@ -10,6 +10,23 @@ The application is client-rendered. The legacy SSR entry points are not included
 
 Use **Reset zoom** in the Scheduler header to restore the current week's seven-day view (Sunday through Saturday).
 
+## Keyboard shortcuts
+
+Shortcuts apply when the Scheduler has focus; `Ctrl` means `Cmd` on macOS.
+
+| Shortcut | Action |
+| --- | --- |
+| `Enter` on an event | Open the event editor |
+| `Delete` or `Backspace` | Delete the selected event |
+| `Ctrl`+`C` / `Ctrl`+`X` / `Ctrl`+`V` | Copy / cut / paste the selected event |
+| Arrow keys | Navigate between cells |
+| `Shift`+Arrow keys | Extend the selection |
+| `Home` / `End` | Move to the first / last column in the current row |
+| `Ctrl`+`Home` / `Ctrl`+`End` | Move to the first / last cell |
+| `PageUp` / `PageDown` | Navigate one page up / down |
+| `Space` on a crew row | Expand or collapse the crew |
+| `ArrowRight` / `ArrowLeft` on a crew row | Expand / collapse the crew |
+
 ## Code scaffolding
 
 Run `ng generate component component-name` to generate a new component. You can also use `ng generate directive|pipe|service|class|guard|interface|enum|module`.
