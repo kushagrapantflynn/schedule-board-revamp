@@ -58,6 +58,10 @@ export class AppComponent implements AfterViewInit, OnDestroy {
   private scheduler?: Scheduler;
   private projectDrag?: DragHelper;
   private draggedStartDate: Date | null = null;
+  private readonly weekViewPreset = {
+    base: 'weekAndDay',
+    timeResolution: { unit: 'minute' as const, increment: 15 }
+  };
 
   constructor(@Inject(PLATFORM_ID) private readonly platformId: object) {}
 
@@ -66,21 +70,13 @@ export class AppComponent implements AfterViewInit, OnDestroy {
       return;
     }
 
-    const startDate = new Date();
-    startDate.setHours(0, 0, 0, 0);
-    startDate.setDate(startDate.getDate() - startDate.getDay());
-
-    const endDate = new Date(startDate);
-    endDate.setDate(endDate.getDate() + 7);
+    const { startDate, endDate } = this.getCurrentWeek();
 
     this.scheduler = new Scheduler({
       appendTo: this.schedulerHost.nativeElement,
       startDate,
       endDate,
-      viewPreset: {
-        base: 'weekAndDay',
-        timeResolution: { unit: 'minute', increment: 15 }
-      },
+      viewPreset: this.weekViewPreset,
       snap: true,
       rowHeight: 64,
       columns: [{ type: 'tree', text: 'Resource', field: 'name', width: 180 }],
@@ -128,6 +124,25 @@ export class AppComponent implements AfterViewInit, OnDestroy {
         }
       }
     });
+  }
+
+  resetZoom(): void {
+    if (this.scheduler) {
+      const { startDate, endDate } = this.getCurrentWeek();
+      this.scheduler.viewPreset = this.weekViewPreset;
+      this.scheduler.setTimeSpan(startDate, endDate);
+      this.scheduler.scrollToDate(startDate, { block: 'start', animate: false });
+    }
+  }
+
+  private getCurrentWeek(): { startDate: Date; endDate: Date } {
+    const startDate = new Date();
+    startDate.setHours(0, 0, 0, 0);
+    startDate.setDate(startDate.getDate() - startDate.getDay());
+
+    const endDate = new Date(startDate);
+    endDate.setDate(endDate.getDate() + 7);
+    return { startDate, endDate };
   }
 
   ngOnDestroy(): void {

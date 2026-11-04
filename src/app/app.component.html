@@ -17,6 +17,9 @@
     <!-- Analogous to our schedule-board-content-area container -->
     <header class="panel-header scheduler-header">
       <h1>Scheduler</h1>
+      <button type="button" class="reset-zoom" (click)="resetZoom()" title="Show the seven days of this week">
+        Reset zoom
+      </button>
     </header>
     <div #schedulerHost class="scheduler-host"></div>
   </section>

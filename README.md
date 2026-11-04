@@ -8,6 +8,8 @@ Run `npm start` for a dev server. Navigate to `http://localhost:4200/`. The appl
 
 The application is client-rendered. The legacy SSR entry points are not included in the application build.
 
+Use **Reset zoom** in the Scheduler header to restore the current week's seven-day view (Sunday through Saturday).
+
 ## Code scaffolding
 
 Run `ng generate component component-name` to generate a new component. You can also use `ng generate directive|pipe|service|class|guard|interface|enum|module`.
