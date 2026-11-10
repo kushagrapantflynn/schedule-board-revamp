@@ -1,6 +1,6 @@
 import { isPlatformBrowser, NgFor, NgIf } from '@angular/common';
 import { AfterViewInit, Component, ElementRef, Inject, OnDestroy, PLATFORM_ID, ViewChild } from '@angular/core';
-import { DragHelper, Scheduler } from '@bryntum/schedulerpro';
+import { DragHelper, Model, Scheduler, SchedulerEventModel, SchedulerResourceModel, Toast } from '@bryntum/schedulerpro';
 
 type ProjectDragEvent = Parameters<Exclude<DragHelper['onDrag'], string>>[0];
 type ProjectDropEvent = Parameters<Exclude<DragHelper['onDrop'], string>>[0];
@@ -50,6 +50,23 @@ interface ProjectTimeRange {
   endDate: Date;
 }
 
+interface ProjectTimeRecord {
+  id: number | string;
+  startDate: Date | string;
+  endDate: Date | string;
+}
+
+interface ScheduleClipboardEvent {
+  eventRecords: SchedulerEventModel[];
+  entityName: string;
+}
+
+interface SchedulePasteEvent extends ScheduleClipboardEvent {
+  pastedEventRecords: SchedulerEventModel[];
+  resourceRecord: SchedulerResourceModel;
+  isCut: boolean;
+}
+
 interface PendingSchedule {
   projectId: number;
   projectName: string;
@@ -65,10 +82,7 @@ type PreviewDateMapper = (
   allowOutOfRange: true
 ) => Date;
 
-export function getProjectTimeRangeFromPreview(
-  getDateFromXY: PreviewDateMapper,
-  rect: Pick<DOMRect, 'left' | 'right' | 'top'>
-): ProjectTimeRange {
+export function getProjectTimeRangeFromPreview(getDateFromXY: PreviewDateMapper, rect: Pick<DOMRect, 'left' | 'right' | 'top'>): ProjectTimeRange {
   return {
     startDate: getDateFromXY([rect.left, rect.top], 'floor', false, true),
     endDate: getDateFromXY([rect.right, rect.top], 'ceil', false, true)
@@ -86,6 +100,35 @@ function toDateTimeLocal(date: Date): string {
   const pad = (value: number): string => String(value).padStart(2, '0');
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}` +
     `T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+export function captureProjectTimes(
+  eventRecords: readonly ProjectTimeRecord[]
+): Map<number | string, ProjectTimeRange> {
+  return new Map(eventRecords.map(event => [
+    event.id,
+    {
+      startDate: new Date(event.startDate),
+      endDate: new Date(event.endDate)
+    }
+  ]));
+}
+
+export function restoreProjectTimes(
+  eventRecords: readonly ProjectTimeRecord[],
+  pastedEventRecords: readonly ProjectTimeRecord[],
+  copiedTimes: ReadonlyMap<number | string, ProjectTimeRange>
+): void {
+  pastedEventRecords.forEach((pastedEvent, index) => {
+    const sourceEvent = eventRecords[index];
+    if (sourceEvent) {
+      const copiedTime = copiedTimes.get(sourceEvent.id);
+      if (copiedTime) {
+        pastedEvent.startDate = new Date(copiedTime.startDate);
+        pastedEvent.endDate = new Date(copiedTime.endDate);
+      }
+    }
+  });
 }
 
 @Component({
@@ -167,6 +210,8 @@ export class AppComponent implements AfterViewInit, OnDestroy {
   private projectDrag?: DragHelper;
   private draggedProjectTimeRange: ProjectTimeRange | null = null;
   private nextScheduleId = 1;
+  private copiedTimes = new Map<number | string, ProjectTimeRange>();
+  private copiedSchedules = new Map<number | string, { project: Project; job: Job }>();
   pendingSchedule: PendingSchedule | null = null;
   private readonly weekViewPreset = {
     base: 'weekAndDay',
@@ -189,7 +234,7 @@ export class AppComponent implements AfterViewInit, OnDestroy {
       viewPreset: this.weekViewPreset,
       snap: true,
       rowHeight: 64,
-      enableDeleteKey: false,
+      enableDeleteKey: true,
       columns: [{
         type: 'tree',
         text: 'Resource',
@@ -200,17 +245,69 @@ export class AppComponent implements AfterViewInit, OnDestroy {
         tree: true,
         cellCopyPaste: false,
         cellMenu: false,
-        eventCopyPaste: false,
+        eventCopyPaste: true,
         eventEdit: false,
-        eventMenu: false,
+        eventMenu: {
+          items: {
+            unassignEvent: false
+          }
+        },
         headerMenu: false,
         resourceMenu: false,
         rowCopyPaste: false,
-        scheduleMenu: false,
+        scheduleMenu: {
+          items: {
+            addEvent: false
+          },
+          processItems: ({ resourceRecord }: { resourceRecord: SchedulerResourceModel }) =>
+            this.employees.some(employee => employee.id === resourceRecord.id)
+        },
         simpleEventEdit: false
+      },
+      listeners: {
+        copy: ({ eventRecords, entityName }: ScheduleClipboardEvent) => {
+          if (entityName !== 'event') {
+            return;
+          }
+          this.copiedTimes = captureProjectTimes(eventRecords);
+          this.copiedSchedules.clear();
+          for (const event of eventRecords) {
+            const owner = this.findScheduleOwner(event.id);
+            if (!owner) {
+              throw new Error(`Schedule ${event.id} has no owning job`);
+            }
+            this.copiedSchedules.set(event.id, owner);
+          }
+        },
+        beforePaste: ({ eventRecords, resourceRecord, entityName }: SchedulePasteEvent) => {
+          if (entityName !== 'event') {
+            return false;
+          }
+          if (!this.employees.some(employee => employee.id === resourceRecord.id)) {
+            Toast.show('Schedules can only be pasted onto employee rows.');
+            return false;
+          }
+          if (eventRecords.some(event => !this.copiedSchedules.has(event.id))) {
+            Toast.show('Copy a schedule from this board before pasting.');
+            return false;
+          }
+          return true;
+        },
+        paste: (event: SchedulePasteEvent) => this.onSchedulePaste(event)
       },
       resources: this.resources,
       events: []
+    });
+
+    this.scheduler.eventStore.on({
+      remove: ({ records }: { records: Model[] }) => {
+        const removedIds = new Set(records.map(record => record.id));
+        for (const project of this.projects) {
+          for (const job of project.jobs) {
+            job.schedules = job.schedules.filter(schedule => !removedIds.has(schedule.id));
+          }
+        }
+      }
     });
 
     this.projectDrag = new DragHelper({
@@ -319,6 +416,60 @@ export class AppComponent implements AfterViewInit, OnDestroy {
 
   cancelSchedule(): void {
     this.pendingSchedule = null;
+  }
+
+  private findScheduleOwner(id: number | string): { project: Project; job: Job } | undefined {
+    for (const project of this.projects) {
+      const job = project.jobs.find(item => item.schedules.some(schedule => schedule.id === id));
+      if (job) {
+        return { project, job };
+      }
+    }
+    return undefined;
+  }
+
+  private onSchedulePaste({
+    eventRecords,
+    pastedEventRecords,
+    resourceRecord,
+    isCut,
+    entityName
+  }: SchedulePasteEvent): void {
+    if (entityName !== 'event') {
+      return;
+    }
+    const employee = this.employees.find(item => item.id === resourceRecord.id);
+    if (!employee) {
+      throw new Error('The employee for the pasted schedule no longer exists');
+    }
+
+    restoreProjectTimes(eventRecords, pastedEventRecords, this.copiedTimes);
+    pastedEventRecords.forEach((event, index) => {
+      const source = eventRecords[index];
+      const owner = this.copiedSchedules.get(source.id);
+      if (!owner) {
+        throw new Error(`Schedule ${source.id} has no copied job`);
+      }
+      const existing = isCut
+        ? owner.job.schedules.find(schedule => schedule.id === source.id)
+        : undefined;
+      if (isCut && !existing) {
+        throw new Error(`Cut schedule ${source.id} no longer exists`);
+      }
+      const schedule: Schedule = existing ?? {
+        id: this.nextScheduleId++,
+        employee,
+        startDate: new Date(event.startDate),
+        endDate: new Date(event.endDate)
+      };
+      schedule.employee = employee;
+      schedule.startDate = new Date(event.startDate);
+      schedule.endDate = new Date(event.endDate);
+      event.set({ id: schedule.id, name: owner.project.name });
+      if (!existing) {
+        owner.job.schedules.push(schedule);
+      }
+    });
   }
 
   resetZoom(): void {

@@ -12,12 +12,16 @@ Use **Reset zoom** in the Scheduler header to restore the current week's seven-d
 
 Projects contain jobs; each job references a crew and contains schedules. A crew contains one foreman and its workers, both represented as employees. Each schedule references an employee and has start and end dates. Crew display names are kept separately from the crew data for the board. Drag an unassigned project onto an employee row to confirm or adjust the schedule dates. The schedule is appended to that project's highest-ID job and displayed on the board for the selected employee.
 
+Schedule items support copy, cut, paste, and delete using their context menus or keyboard shortcuts. Paste onto an employee row using the empty schedule area's context menu. Copies stay in the original job, keep the project label and copied dates, and receive a new schedule ID; cut/paste reassigns the existing schedule. Deletion also removes the schedule from its job. Resource-row clipboard and delete menu actions remain disabled.
+
 ## Keyboard shortcuts
 
 Shortcuts apply when the Scheduler has focus; `Ctrl` means `Cmd` on macOS.
 
 | Shortcut | Action |
 | --- | --- |
+| `Delete` / `Backspace` on a schedule item | Delete the selected schedule |
+| `Ctrl`+`C` / `Ctrl`+`X` / `Ctrl`+`V` | Copy / cut / paste schedule items |
 | Arrow keys | Navigate between cells |
 | `Shift`+Arrow keys | Extend the selection |
 | `Home` / `End` | Move to the first / last column in the current row |

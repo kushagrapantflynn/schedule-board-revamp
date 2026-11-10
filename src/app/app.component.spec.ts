@@ -2,9 +2,11 @@ import { TestBed } from '@angular/core/testing';
 import {
   AppComponent,
   getProjectTimeRangeFromPreview,
-  getLatestJobForProject
+  getLatestJobForProject,
+  captureProjectTimes,
+  restoreProjectTimes
 } from './app.component';
-import { Scheduler } from '@bryntum/schedulerpro';
+import { Scheduler, SchedulerEventModel, SchedulerProjectModel, SchedulerResourceModel } from '@bryntum/schedulerpro';
 
 describe('AppComponent', () => {
   beforeEach(async () => {
@@ -151,34 +153,116 @@ describe('AppComponent', () => {
     });
   }
 
-  it('should disable scheduler menus, editing, and clipboard actions', () => {
+  it('should retain the original project dates when pasted to another person', () => {
+    const originalStart = new Date(2026, 10, 4, 9, 15);
+    const originalEnd = new Date(2026, 10, 4, 11, 45);
+    const original = { id: 101, startDate: originalStart, endDate: originalEnd };
+    const copiedTimes = captureProjectTimes([original]);
+    const pasted = {
+      id: 101,
+      startDate: new Date(2026, 10, 5, 14),
+      endDate: new Date(2026, 10, 5, 16, 30)
+    };
+
+    restoreProjectTimes([original], [pasted], copiedTimes);
+
+    expect(pasted.startDate).toEqual(originalStart);
+    expect(pasted.endDate).toEqual(originalEnd);
+    expect(original.startDate).toEqual(originalStart);
+    expect(original.endDate).toEqual(originalEnd);
+  });
+
+  it('should copy, cut, paste, and delete schedule items without changing rows', async () => {
     const fixture = TestBed.createComponent(AppComponent);
     fixture.detectChanges();
-    const compiled = fixture.nativeElement as HTMLElement;
-    const host = compiled.querySelector<HTMLElement>('.b-scheduler');
+    const app = fixture.componentInstance;
+    const project = app.projects[0];
+    const startDate = new Date(2026, 10, 4, 9, 15);
+    const endDate = new Date(2026, 10, 4, 11, 45);
+    app.openScheduleConfirmation(project, app.employees[0], { startDate, endDate });
+    app.confirmSchedule();
+
+    const host = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('.b-scheduler');
     if (!host) {
       throw new Error('Scheduler element not found');
     }
-
     const scheduler = Scheduler.fromElement(host);
     if (!(scheduler instanceof Scheduler)) {
       throw new Error('Scheduler instance not found');
     }
-
-    for (const feature of [
-      'cellCopyPaste',
-      'cellMenu',
-      'eventCopyPaste',
-      'eventEdit',
-      'eventMenu',
-      'headerMenu',
-      'resourceMenu',
-      'rowCopyPaste',
-      'scheduleMenu',
-      'simpleEventEdit'
-    ] as const) {
-      expect(scheduler.features[feature]).withContext(feature).toBeFalsy();
+    const engine = scheduler.project;
+    if (!(engine instanceof SchedulerProjectModel)) {
+      throw new Error('Scheduler project not found');
     }
+    await engine.commitAsync();
+    const original = scheduler.eventStore.getById(1);
+    const alice = scheduler.resourceStore.getById(2);
+    const john = scheduler.resourceStore.getById(3);
+    const crew = scheduler.resourceStore.getById('north-crew');
+    if (!(original instanceof SchedulerEventModel) ||
+        !(alice instanceof SchedulerResourceModel) ||
+        !(john instanceof SchedulerResourceModel) ||
+        !(crew instanceof SchedulerResourceModel)) {
+      throw new Error('Schedule or employee records not found');
+    }
+
+    const job = getLatestJobForProject(project)!;
+    const rowCount = scheduler.resourceStore.count;
+    expect(scheduler.features.eventCopyPaste).toBeTruthy();
+    expect(scheduler.features.eventMenu).toBeTruthy();
+    expect(scheduler.features.scheduleMenu).toBeTruthy();
+    for (const feature of ['cellCopyPaste', 'cellMenu', 'rowCopyPaste', 'resourceMenu'] as const) {
+      expect(scheduler.features[feature]).withContext(feature).toBeFalse();
+    }
+
+    await scheduler.features.eventCopyPaste.copyEvents([original]);
+    await scheduler.features.eventCopyPaste.pasteEvents(new Date(2026, 10, 8), alice);
+    await engine.commitAsync();
+
+    expect(job.schedules.length).toBe(2);
+    const copied = job.schedules.find(schedule => schedule.id !== 1)!;
+    expect(copied.employee).toBe(app.employees[1]);
+    expect(copied.startDate).toEqual(startDate);
+    expect(copied.endDate).toEqual(endDate);
+    expect(original.resourceId).toBe(1);
+    expect(scheduler.eventStore.getById(copied.id).get('name')).toBe(project.name);
+    expect(scheduler.eventStore.getById(copied.id).get('resourceId')).toBe(2);
+
+    await scheduler.features.eventCopyPaste.pasteEvents(new Date(2026, 10, 9), john);
+    await engine.commitAsync();
+    expect(new Set(job.schedules.map(schedule => schedule.id)).size).toBe(3);
+    expect(job.schedules.length).toBe(3);
+
+    await scheduler.features.eventCopyPaste.pasteEvents(startDate, crew);
+    await engine.commitAsync();
+    expect(job.schedules.length).toBe(3);
+    expect(scheduler.eventStore.count).toBe(3);
+
+    await scheduler.features.eventCopyPaste.copyEvents([original], true);
+    expect(job.schedules[0].employee).toBe(app.employees[0]);
+    await scheduler.features.eventCopyPaste.pasteEvents(new Date(2026, 10, 10), john);
+    await engine.commitAsync();
+
+    expect(job.schedules.length).toBe(3);
+    expect(job.schedules.find(schedule => schedule.id === 1)?.employee).toBe(app.employees[2]);
+    expect(original.startDate).toEqual(startDate);
+    expect(original.endDate).toEqual(endDate);
+    expect(original.resourceId).toBe(3);
+    expect(project.jobs[0].schedules).toEqual([]);
+    expect(app.projects[1].jobs.every(item => item.schedules.length === 0)).toBeTrue();
+
+    scheduler.eventStore.remove(original);
+    await engine.commitAsync();
+    expect(job.schedules.length).toBe(2);
+    expect(job.schedules.some(schedule => schedule.id === 1)).toBeFalse();
+    expect(scheduler.eventStore.getById(1)).toBeFalsy();
+    expect(scheduler.resourceStore.count).toBe(rowCount);
+
+    app.openScheduleConfirmation(project, app.employees[0], { startDate, endDate });
+    app.confirmSchedule();
+    await engine.commitAsync();
+    expect(new Set(job.schedules.map(schedule => schedule.id)).size).toBe(3);
+    expect(scheduler.eventStore.count).toBe(3);
   });
 
   for (const direction of ['in', 'out'] as const) {
