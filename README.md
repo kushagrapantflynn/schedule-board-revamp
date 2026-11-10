@@ -10,7 +10,7 @@ The application is client-rendered. The legacy SSR entry points are not included
 
 Use **Reset zoom** in the Scheduler header to restore the current week's seven-day view (Sunday through Saturday).
 
-Projects contain jobs; each job references a crew and contains schedules. A crew contains one foreman and its workers, both represented as employees. Each schedule references an employee and has start and end dates. Crew display names are kept separately from the crew data for the board. Drag an unassigned project onto an employee row to confirm or adjust the schedule dates. The schedule is appended to that project's highest-ID job and displayed on the board for the selected employee.
+Projects contain jobs; each job references a crew and contains schedules. A crew contains one foreman and its workers, both represented as employees. Each schedule references an employee and has start and end dates. The foreman's row is labeled with their name followed by "'s Crew" (for example, "Bob's Crew"), with only workers nested underneath. Drop a project on the crew row to schedule its foreman, or on a worker row to schedule that worker. Confirm or adjust the schedule dates in the dialog. The schedule is appended to that project's highest-ID job and displayed on the board for the selected employee.
 
 Schedule items support copy, cut, paste, and delete using their context menus or keyboard shortcuts. Paste onto an employee row using the empty schedule area's context menu. Copies stay in the original job, keep the project label and copied dates, and receive a new schedule ID; cut/paste reassigns the existing schedule. Deletion also removes the schedule from its job. Resource-row clipboard and delete menu actions remain disabled.
 

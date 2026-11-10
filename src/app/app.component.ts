@@ -41,6 +41,7 @@ interface Crew {
 interface Resource {
   id: number | string;
   name: string;
+  cls?: string;
   children?: Resource[];
   expanded?: boolean;
 }
@@ -145,26 +146,45 @@ export class AppComponent implements AfterViewInit, OnDestroy {
   @ViewChild('schedulerHost', { static: true })
   private schedulerHost!: ElementRef<HTMLDivElement>;
 
-  private readonly crewResources: { name: string; crew: Crew }[] = [
+  private readonly crews: Crew[] = [
     {
-      name: 'North Crew',
-      crew: {
-        id: 'north-crew',
-        foreman: { id: 1, name: 'Bob' },
-        workers: [{ id: 2, name: 'Alice' }]
-      }
+      id: 'north-crew',
+      foreman: { id: 1, name: 'Bob' },
+      workers: [{ id: 2, name: 'Alice' }]
     },
     {
-      name: 'South Crew',
-      crew: {
-        id: 'south-crew',
-        foreman: { id: 3, name: 'John' },
-        workers: []
-      }
+      id: 'south-crew',
+      foreman: { id: 3, name: 'John' },
+      workers: [
+      ]
+    },
+    {
+      id: 'crew-3',
+      foreman: { id: 6, name: 'Maria' },
+      workers: [
+        { id: 7, name: 'Noah' },
+        { id: 8, name: 'Olivia' }
+      ]
+    },
+    {
+      id: 'crew-4',
+      foreman: { id: 9, name: 'David' },
+      workers: [
+        { id: 10, name: 'Ethan' },
+        { id: 11, name: 'Sophia' },
+        { id: 12, name: 'Lucas' }
+      ]
+    },
+    {
+      id: 'crew-5',
+      foreman: { id: 13, name: 'Sarah' },
+      workers: [
+        { id: 14, name: 'Mason' }
+      ]
     }
   ];
 
-  readonly employees: Employee[] = this.crewResources.flatMap(({ crew }) => [
+  readonly employees: Employee[] = this.crews.flatMap(crew => [
     crew.foreman,
     ...crew.workers
   ]);
@@ -174,36 +194,37 @@ export class AppComponent implements AfterViewInit, OnDestroy {
       id: 101,
       name: 'Kitchen Remodel',
       jobs: [
-        { id: 1001, crew: this.crewResources[0].crew, schedules: [] },
-        { id: 1002, crew: this.crewResources[1].crew, schedules: [] }
+        { id: 1001, crew: this.crews[0], schedules: [] },
+        { id: 1002, crew: this.crews[1], schedules: [] }
       ]
     },
     {
       id: 102,
       name: 'Roof Repair',
       jobs: [
-        { id: 2001, crew: this.crewResources[0].crew, schedules: [] },
-        { id: 2002, crew: this.crewResources[1].crew, schedules: [] }
+        { id: 2001, crew: this.crews[0], schedules: [] },
+        { id: 2002, crew: this.crews[1], schedules: [] }
       ]
     },
     {
       id: 103,
       name: 'Electrical Upgrade',
       jobs: [
-        { id: 3001, crew: this.crewResources[0].crew, schedules: [] },
-        { id: 3002, crew: this.crewResources[1].crew, schedules: [] }
+        { id: 3001, crew: this.crews[0], schedules: [] },
+        { id: 3002, crew: this.crews[1], schedules: [] }
       ]
     }
   ];
 
-  private readonly resources: Resource[] = this.crewResources.map(({ name, crew }) => ({
-    id: crew.id,
-    name,
+  private readonly resources: Resource[] = this.crews.map(crew => ({
+    id: crew.foreman.id,
+    name: `${crew.foreman.name}'s Crew`,
+    cls: 'foreman-resource',
     expanded: true,
-    children: [crew.foreman, ...crew.workers].map(employee => ({
+    children: crew.workers.length ? crew.workers.map(employee => ({
       id: employee.id,
       name: employee.name
-    }))
+    })) : undefined
   }));
 
   private scheduler?: Scheduler;

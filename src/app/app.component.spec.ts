@@ -79,7 +79,7 @@ describe('AppComponent', () => {
     expect(compiled.querySelector('.scheduler-host .b-scheduler')).not.toBeNull();
   });
 
-  it('should retain crew labels and render foremen and workers as employee rows', () => {
+  it('should render schedulable foreman crew rows with only workers underneath', () => {
     const fixture = TestBed.createComponent(AppComponent);
     fixture.detectChanges();
     const app = fixture.componentInstance;
@@ -93,16 +93,47 @@ describe('AppComponent', () => {
       throw new Error('Scheduler instance not found');
     }
 
-    for (const [index, name] of ['North Crew', 'South Crew'].entries()) {
+    for (const [index, name] of ["Bob's Crew", "John's Crew"].entries()) {
       const crew = app.projects[0].jobs[index].crew;
-      const resource = scheduler.resourceStore.getById(crew.id);
+      const resource = scheduler.resourceStore.getById(crew.foreman.id);
       expect(resource.get('name')).toBe(name);
-      for (const employee of [crew.foreman, ...crew.workers]) {
+      expect(scheduler.resourceStore.getById(crew.id)).toBeFalsy();
+      expect(app.employees).toContain(crew.foreman);
+      for (const employee of crew.workers) {
         expect(app.employees).toContain(employee);
         expect(resource.contains(employee.id)).toBeTrue();
         expect(scheduler.resourceStore.getById(employee.id).get('name')).toBe(employee.name);
       }
     }
+    for (const [id, name, workerIds] of [
+      [6, "Maria's Crew", [7, 8]],
+      [9, "David's Crew", [10, 11, 12]],
+      [13, "Sarah's Crew", [14, 15]]
+    ] as const) {
+      const resource = scheduler.resourceStore.getById(id);
+      expect(resource.get('name')).toBe(name);
+      for (const workerId of workerIds) {
+        expect(resource.contains(workerId)).toBeTrue();
+      }
+    }
+    expect(app.employees.length).toBe(15);
+    expect(new Set(app.employees.map(employee => employee.id)).size).toBe(15);
+    expect(scheduler.resourceStore.count).toBe(15);
+  });
+
+  it('should give a foreman without workers the same font weight as other foremen', () => {
+    const fixture = TestBed.createComponent(AppComponent);
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+    const parent = compiled.querySelector<HTMLElement>('[data-id="1"] .b-tree-cell');
+    const leaf = compiled.querySelector<HTMLElement>('[data-id="3"] .b-tree-cell');
+    if (!parent || !leaf) {
+      throw new Error('Foreman cells not found');
+    }
+
+    expect(getComputedStyle(leaf).fontWeight).toBe('600');
+    expect(getComputedStyle(leaf).fontWeight).toBe(getComputedStyle(parent).fontWeight);
+    expect(leaf.querySelector('.b-tree-icon')).not.toBeNull();
   });
 
   for (const employeeIndex of [0, 1]) {
@@ -198,11 +229,9 @@ describe('AppComponent', () => {
     const original = scheduler.eventStore.getById(1);
     const alice = scheduler.resourceStore.getById(2);
     const john = scheduler.resourceStore.getById(3);
-    const crew = scheduler.resourceStore.getById('north-crew');
     if (!(original instanceof SchedulerEventModel) ||
         !(alice instanceof SchedulerResourceModel) ||
-        !(john instanceof SchedulerResourceModel) ||
-        !(crew instanceof SchedulerResourceModel)) {
+        !(john instanceof SchedulerResourceModel)) {
       throw new Error('Schedule or employee records not found');
     }
 
@@ -232,11 +261,6 @@ describe('AppComponent', () => {
     await engine.commitAsync();
     expect(new Set(job.schedules.map(schedule => schedule.id)).size).toBe(3);
     expect(job.schedules.length).toBe(3);
-
-    await scheduler.features.eventCopyPaste.pasteEvents(startDate, crew);
-    await engine.commitAsync();
-    expect(job.schedules.length).toBe(3);
-    expect(scheduler.eventStore.count).toBe(3);
 
     await scheduler.features.eventCopyPaste.copyEvents([original], true);
     expect(job.schedules[0].employee).toBe(app.employees[0]);
