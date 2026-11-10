@@ -10,7 +10,7 @@ The application is client-rendered. The legacy SSR entry points are not included
 
 Use **Reset zoom** in the Scheduler header to restore the current week's seven-day view (Sunday through Saturday).
 
-Projects contain jobs; each job tracks its crew, foreman, workers, and schedules. Drag an unassigned project onto an employee row to confirm or adjust the schedule dates. The schedule is appended to that project's highest-ID job and displayed on the board for the selected employee.
+Projects contain jobs; each job references a crew and contains schedules. A crew contains one foreman and its workers, both represented as employees. Each schedule references an employee and has start and end dates. Crew display names are kept separately from the crew data for the board. Drag an unassigned project onto an employee row to confirm or adjust the schedule dates. The schedule is appended to that project's highest-ID job and displayed on the board for the selected employee.
 
 ## Keyboard shortcuts
 

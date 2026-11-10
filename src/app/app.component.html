@@ -31,7 +31,7 @@
     <section class="schedule-dialog" role="dialog" aria-modal="true" aria-labelledby="schedule-dialog-title">
       <h2 id="schedule-dialog-title">Confirm schedule</h2>
       <p class="schedule-dialog-project">{{ pendingSchedule.projectName }}</p>
-      <p class="schedule-dialog-employee">Employee: {{ pendingSchedule.employeeName }}</p>
+      <p class="schedule-dialog-employee">Employee: {{ pendingSchedule.employee.name }}</p>
       <form (submit)="$event.preventDefault(); confirmSchedule()">
         <label>
           Start

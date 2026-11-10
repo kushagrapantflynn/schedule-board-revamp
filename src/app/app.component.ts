@@ -13,15 +13,13 @@ interface Project {
 
 interface Job {
   id: number;
-  crewId: string;
-  foremanId: number;
-  workerIds: number[];
+  crew: Crew;
   schedules: Schedule[];
 }
 
 interface Schedule {
   id: number;
-  employeeId: number;
+  employee: Employee;
   startDate: Date;
   endDate: Date;
 }
@@ -31,10 +29,13 @@ interface Employee {
   name: string;
 }
 
+interface Worker extends Employee {}
+interface Foreman extends Employee {}
+
 interface Crew {
   id: string;
-  name: string;
-  employeeIds: number[];
+  foreman: Foreman;
+  workers: Worker[];
 }
 
 interface Resource {
@@ -52,8 +53,7 @@ interface ProjectTimeRange {
 interface PendingSchedule {
   projectId: number;
   projectName: string;
-  employeeId: number;
-  employeeName: string;
+  employee: Employee;
   startDate: string;
   endDate: string;
 }
@@ -102,55 +102,65 @@ export class AppComponent implements AfterViewInit, OnDestroy {
   @ViewChild('schedulerHost', { static: true })
   private schedulerHost!: ElementRef<HTMLDivElement>;
 
-  readonly employees: Employee[] = [
-    { id: 1, name: 'Bob' },
-    { id: 2, name: 'Alice' },
-    { id: 3, name: 'John' }
+  private readonly crewResources: { name: string; crew: Crew }[] = [
+    {
+      name: 'North Crew',
+      crew: {
+        id: 'north-crew',
+        foreman: { id: 1, name: 'Bob' },
+        workers: [{ id: 2, name: 'Alice' }]
+      }
+    },
+    {
+      name: 'South Crew',
+      crew: {
+        id: 'south-crew',
+        foreman: { id: 3, name: 'John' },
+        workers: []
+      }
+    }
   ];
 
-  private readonly crews: Crew[] = [
-    { id: 'north-crew', name: 'North Crew', employeeIds: [1, 2] },
-    { id: 'south-crew', name: 'South Crew', employeeIds: [3] }
-  ];
+  readonly employees: Employee[] = this.crewResources.flatMap(({ crew }) => [
+    crew.foreman,
+    ...crew.workers
+  ]);
 
   readonly projects: Project[] = [
     {
       id: 101,
       name: 'Kitchen Remodel',
       jobs: [
-        { id: 1001, crewId: 'north-crew', foremanId: 1, workerIds: [2], schedules: [] },
-        { id: 1002, crewId: 'south-crew', foremanId: 3, workerIds: [], schedules: [] }
+        { id: 1001, crew: this.crewResources[0].crew, schedules: [] },
+        { id: 1002, crew: this.crewResources[1].crew, schedules: [] }
       ]
     },
     {
       id: 102,
       name: 'Roof Repair',
       jobs: [
-        { id: 2001, crewId: 'north-crew', foremanId: 1, workerIds: [2], schedules: [] },
-        { id: 2002, crewId: 'south-crew', foremanId: 3, workerIds: [], schedules: [] }
+        { id: 2001, crew: this.crewResources[0].crew, schedules: [] },
+        { id: 2002, crew: this.crewResources[1].crew, schedules: [] }
       ]
     },
     {
       id: 103,
       name: 'Electrical Upgrade',
       jobs: [
-        { id: 3001, crewId: 'north-crew', foremanId: 1, workerIds: [2], schedules: [] },
-        { id: 3002, crewId: 'south-crew', foremanId: 3, workerIds: [], schedules: [] }
+        { id: 3001, crew: this.crewResources[0].crew, schedules: [] },
+        { id: 3002, crew: this.crewResources[1].crew, schedules: [] }
       ]
     }
   ];
 
-  private readonly resources: Resource[] = this.crews.map(crew => ({
+  private readonly resources: Resource[] = this.crewResources.map(({ name, crew }) => ({
     id: crew.id,
-    name: crew.name,
+    name,
     expanded: true,
-    children: crew.employeeIds.map(employeeId => {
-      const employee = this.employees.find(item => item.id === employeeId);
-      if (!employee) {
-        throw new Error(`Employee ${employeeId} is missing from crew ${crew.id}`);
-      }
-      return { id: employee.id, name: employee.name };
-    })
+    children: [crew.foreman, ...crew.workers].map(employee => ({
+      id: employee.id,
+      name: employee.name
+    }))
   }));
 
   private scheduler?: Scheduler;
@@ -259,8 +269,7 @@ export class AppComponent implements AfterViewInit, OnDestroy {
     this.pendingSchedule = {
       projectId: project.id,
       projectName: project.name,
-      employeeId: employee.id,
-      employeeName: employee.name,
+      employee,
       startDate: toDateTimeLocal(timeRange.startDate),
       endDate: toDateTimeLocal(timeRange.endDate)
     };
@@ -279,7 +288,7 @@ export class AppComponent implements AfterViewInit, OnDestroy {
     }
 
     const project = this.projects.find(item => item.id === pending.projectId);
-    const employee = this.employees.find(item => item.id === pending.employeeId);
+    const employee = this.employees.find(item => item.id === pending.employee.id);
     if (!project || !employee) {
       throw new Error('The project or employee for this schedule no longer exists');
     }
@@ -291,7 +300,7 @@ export class AppComponent implements AfterViewInit, OnDestroy {
 
     const schedule: Schedule = {
       id: this.nextScheduleId,
-      employeeId: employee.id,
+      employee,
       startDate: new Date(pending.startDate),
       endDate: new Date(pending.endDate)
     };
@@ -301,7 +310,7 @@ export class AppComponent implements AfterViewInit, OnDestroy {
       name: project.name,
       startDate: schedule.startDate,
       endDate: schedule.endDate,
-      resourceId: employee.id
+      resourceId: schedule.employee.id
     });
     job.schedules.push(schedule);
     this.nextScheduleId++;

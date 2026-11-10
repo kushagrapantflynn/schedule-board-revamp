@@ -33,12 +33,17 @@ describe('AppComponent', () => {
   });
 
   it('should select the highest-id job for a project', () => {
+    const crew = {
+      id: 'crew',
+      foreman: { id: 1, name: 'Bob' },
+      workers: []
+    };
     const project = {
       id: 1,
       name: 'Project',
       jobs: [
-        { id: 12, crewId: 'crew', foremanId: 1, workerIds: [], schedules: [] },
-        { id: 10, crewId: 'crew', foremanId: 1, workerIds: [], schedules: [] }
+        { id: 12, crew, schedules: [] },
+        { id: 10, crew, schedules: [] }
       ]
     };
 
@@ -72,49 +77,79 @@ describe('AppComponent', () => {
     expect(compiled.querySelector('.scheduler-host .b-scheduler')).not.toBeNull();
   });
 
-  it('should append a confirmed schedule to the latest job and display the project', () => {
+  it('should retain crew labels and render foremen and workers as employee rows', () => {
     const fixture = TestBed.createComponent(AppComponent);
     fixture.detectChanges();
     const app = fixture.componentInstance;
-    const project = app.projects[0];
-    const employee = app.employees[0];
-    const startDate = new Date(2026, 10, 4, 9);
-    const endDate = new Date(2026, 10, 4, 11);
-
-    app.openScheduleConfirmation(project, employee, { startDate, endDate });
-    fixture.detectChanges();
-
     const compiled = fixture.nativeElement as HTMLElement;
-    expect(compiled.querySelector('.schedule-dialog')).not.toBeNull();
-    expect(compiled.querySelector('.schedule-dialog-employee')?.textContent).toContain(employee.name);
-    expect(app.pendingSchedule?.startDate).toBe('2026-11-04T09:00');
-    expect(app.pendingSchedule?.endDate).toBe('2026-11-04T11:00');
-
-    app.confirmSchedule();
-    fixture.detectChanges();
-
-    const latestJob = getLatestJobForProject(project);
-    expect(latestJob?.schedules.length).toBe(1);
-    expect(latestJob?.schedules[0]).toEqual({
-      id: 1,
-      employeeId: employee.id,
-      startDate,
-      endDate
-    });
-
-    const schedulerHost = compiled.querySelector<HTMLElement>('.b-scheduler');
-    if (!schedulerHost) {
+    const host = compiled.querySelector<HTMLElement>('.b-scheduler');
+    if (!host) {
       throw new Error('Scheduler element not found');
     }
-    const scheduler = Scheduler.fromElement(schedulerHost);
+    const scheduler = Scheduler.fromElement(host);
     if (!(scheduler instanceof Scheduler)) {
       throw new Error('Scheduler instance not found');
     }
-    const event = scheduler.eventStore.getById(1);
-    expect(event.get('name')).toBe(project.name);
-    expect(event.get('resourceId')).toBe(employee.id);
-    expect(compiled.querySelector('.schedule-dialog')).toBeNull();
+
+    for (const [index, name] of ['North Crew', 'South Crew'].entries()) {
+      const crew = app.projects[0].jobs[index].crew;
+      const resource = scheduler.resourceStore.getById(crew.id);
+      expect(resource.get('name')).toBe(name);
+      for (const employee of [crew.foreman, ...crew.workers]) {
+        expect(app.employees).toContain(employee);
+        expect(resource.contains(employee.id)).toBeTrue();
+        expect(scheduler.resourceStore.getById(employee.id).get('name')).toBe(employee.name);
+      }
+    }
   });
+
+  for (const employeeIndex of [0, 1]) {
+    it(`should schedule a ${employeeIndex === 0 ? 'foreman' : 'worker'} on the latest job and display the project`, () => {
+      const fixture = TestBed.createComponent(AppComponent);
+      fixture.detectChanges();
+      const app = fixture.componentInstance;
+      const project = app.projects[0];
+      const employee = app.employees[employeeIndex];
+      const startDate = new Date(2026, 10, 4, 9);
+      const endDate = new Date(2026, 10, 4, 11);
+
+      app.openScheduleConfirmation(project, employee, { startDate, endDate });
+      fixture.detectChanges();
+
+      const compiled = fixture.nativeElement as HTMLElement;
+      expect(compiled.querySelector('.schedule-dialog')).not.toBeNull();
+      expect(compiled.querySelector('.schedule-dialog-employee')?.textContent).toContain(employee.name);
+      expect(app.pendingSchedule?.startDate).toBe('2026-11-04T09:00');
+      expect(app.pendingSchedule?.endDate).toBe('2026-11-04T11:00');
+
+      app.confirmSchedule();
+      fixture.detectChanges();
+
+      const latestJob = getLatestJobForProject(project);
+      expect(latestJob?.schedules.length).toBe(1);
+      expect(latestJob?.schedules[0]).toEqual({
+        id: 1,
+        employee,
+        startDate,
+        endDate
+      });
+      expect(latestJob?.schedules[0].employee).toBe(employee);
+      expect(project.jobs[0].schedules).toEqual([]);
+
+      const schedulerHost = compiled.querySelector<HTMLElement>('.b-scheduler');
+      if (!schedulerHost) {
+        throw new Error('Scheduler element not found');
+      }
+      const scheduler = Scheduler.fromElement(schedulerHost);
+      if (!(scheduler instanceof Scheduler)) {
+        throw new Error('Scheduler instance not found');
+      }
+      const event = scheduler.eventStore.getById(1);
+      expect(event.get('name')).toBe(project.name);
+      expect(event.get('resourceId')).toBe(employee.id);
+      expect(compiled.querySelector('.schedule-dialog')).toBeNull();
+    });
+  }
 
   it('should disable scheduler menus, editing, and clipboard actions', () => {
     const fixture = TestBed.createComponent(AppComponent);
