@@ -1,10 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import {
   AppComponent,
-  captureProjectTimes,
   getProjectTimeRangeFromPreview,
-  getProjectAssignmentResourceIds,
-  restoreProjectTimes
+  getProjectAssignmentResourceIds
 } from './app.component';
 import { Scheduler } from '@bryntum/schedulerpro';
 
@@ -32,25 +30,6 @@ describe('AppComponent', () => {
       expect(cards[index].dataset['projectId']).toBe(String(project.id));
       expect(cards[index].textContent).toContain(project.name);
     });
-  });
-
-  it('should retain the original project dates when pasted to another person', () => {
-    const originalStart = new Date(2026, 10, 4, 9, 15);
-    const originalEnd = new Date(2026, 10, 4, 11, 45);
-    const original = { id: 101, startDate: originalStart, endDate: originalEnd };
-    const copiedTimes = captureProjectTimes([original]);
-    const pasted = {
-      id: 101,
-      startDate: new Date(2026, 10, 5, 14),
-      endDate: new Date(2026, 10, 5, 16, 30)
-    };
-
-    restoreProjectTimes([original], [pasted], copiedTimes);
-
-    expect(pasted.startDate).toEqual(originalStart);
-    expect(pasted.endDate).toEqual(originalEnd);
-    expect(original.startDate).toEqual(originalStart);
-    expect(original.endDate).toEqual(originalEnd);
   });
 
   it('should derive project dates from the drag preview edges', () => {
@@ -103,6 +82,38 @@ describe('AppComponent', () => {
     const compiled = fixture.nativeElement as HTMLElement;
     expect(compiled.querySelector('.scheduler-header h1')?.textContent).toBe('Scheduler');
     expect(compiled.querySelector('.scheduler-host .b-scheduler')).not.toBeNull();
+  });
+
+  it('should disable scheduler menus, editing, and clipboard actions', () => {
+    const fixture = TestBed.createComponent(AppComponent);
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+    const host = compiled.querySelector<HTMLElement>('.b-scheduler');
+    if (!host) {
+      throw new Error('Scheduler element not found');
+    }
+
+    const scheduler = Scheduler.fromElement(host);
+    if (!(scheduler instanceof Scheduler)) {
+      throw new Error('Scheduler instance not found');
+    }
+
+    expect(scheduler.enableDeleteKey).toBeFalse();
+    for (const feature of [
+      'cellCopyPaste',
+      'cellMenu',
+      'eventCopyPaste',
+      'eventEdit',
+      'eventMenu',
+      'headerMenu',
+      'resourceMenu',
+      'rowCopyPaste',
+      'scheduleMenu',
+      'simpleEventEdit',
+      'timeAxisHeaderMenu'
+    ] as const) {
+      expect(scheduler.features[feature]).withContext(feature).toBeFalse();
+    }
   });
 
   for (const direction of ['in', 'out'] as const) {

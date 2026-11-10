@@ -16,9 +16,6 @@ Shortcuts apply when the Scheduler has focus; `Ctrl` means `Cmd` on macOS.
 
 | Shortcut | Action |
 | --- | --- |
-| `Enter` on an event | Open the event editor |
-| `Delete` or `Backspace` | Delete the selected event |
-| `Ctrl`+`C` / `Ctrl`+`X` / `Ctrl`+`V` | Copy / cut / paste the selected event |
 | Arrow keys | Navigate between cells |
 | `Shift`+Arrow keys | Extend the selection |
 | `Home` / `End` | Move to the first / last column in the current row |
