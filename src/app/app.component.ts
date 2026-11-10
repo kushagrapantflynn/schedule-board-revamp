@@ -1,6 +1,6 @@
-import { isPlatformBrowser, NgFor, NgIf } from '@angular/common';
+import { isPlatformBrowser, NgFor } from '@angular/common';
 import { AfterViewInit, Component, ElementRef, Inject, OnDestroy, PLATFORM_ID, ViewChild } from '@angular/core';
-import { DragHelper, Model, Scheduler } from '@bryntum/schedulerpro';
+import { DragHelper, Scheduler } from '@bryntum/schedulerpro';
 
 type ProjectDragEvent = Parameters<Exclude<DragHelper['onDrag'], string>>[0];
 type ProjectDropEvent = Parameters<Exclude<DragHelper['onDrop'], string>>[0];
@@ -15,11 +15,6 @@ interface Resource {
   name: string;
   children?: Resource[];
   expanded?: boolean;
-}
-
-interface Person {
-  id: number | string;
-  name: string;
 }
 
 interface ProjectTimeRecord {
@@ -107,29 +102,10 @@ export function getProjectAssignmentResourceIds(
   return resource ? getLeafResourceIds(resource) : [];
 }
 
-function getPeople(resources: readonly Resource[]): Person[] {
-  return resources.flatMap(resource =>
-    resource.children?.length
-      ? getPeople(resource.children)
-      : [{ id: resource.id, name: resource.name }]
-  );
-}
-
-export function filterPeopleToAdd(
-  people: readonly Person[],
-  searchText: string,
-  isAlreadyInCrew: (personId: number | string) => boolean
-): Person[] {
-  const query = searchText.trim().toLocaleLowerCase();
-  return people.filter(person =>
-    !isAlreadyInCrew(person.id) && person.name.toLocaleLowerCase().includes(query)
-  );
-}
-
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [NgFor, NgIf],
+  imports: [NgFor],
   templateUrl: './app.component.html',
   styleUrls: ['./app.component.scss']
 })
@@ -164,22 +140,10 @@ export class AppComponent implements AfterViewInit, OnDestroy {
     }
   ];
 
-  private readonly people = getPeople(this.resources);
-  private readonly crewMemberships = new Map(
-    this.resources.map(crew => [
-      crew.id,
-      new Set(getProjectAssignmentResourceIds(crew.id, this.resources))
-    ])
-  );
   private scheduler?: Scheduler;
   private projectDrag?: DragHelper;
   private draggedProjectTimeRange: ProjectTimeRange | null = null;
   private copiedProjectTimes = new Map<number | string, ProjectTimeRange>();
-  private nextCrewMembershipId = 1;
-  activeCrewId: number | string | null = null;
-  activeCrewName = '';
-  crewSearchQuery = '';
-  crewPickerPosition = { left: 0, top: 0 };
   private readonly weekViewPreset = {
     base: 'weekAndDay',
     timeResolution: { unit: 'minute' as const, increment: 15 }
@@ -205,52 +169,13 @@ export class AppComponent implements AfterViewInit, OnDestroy {
         type: 'tree',
         text: 'Resource',
         field: 'name',
-        width: 220,
-        renderer: ({ record }: { record: Model }) => {
-          const crew = this.resources.find(resource => resource.id === record.id);
-          const name = String(record.get('name'));
-          if (record.isLeaf || !crew) {
-            return name;
-          }
-
-          return {
-            tag: 'span',
-            className: 'crew-name-content',
-            children: [
-              { tag: 'span', text: name },
-              {
-                tag: 'button',
-                className: 'crew-add-button',
-                type: 'button',
-                text: '+',
-                'aria-label': `Add a person to ${name}`,
-                title: `Add a person to ${name}`
-              }
-            ]
-          };
-        }
+        width: 220
       }],
       features: {
         tree: true,
         eventCopyPaste: true
       },
       listeners: {
-        cellClick: ({
-          record,
-          target,
-          event
-        }: {
-          record: Model;
-          target: HTMLElement;
-          event: MouseEvent;
-        }) => {
-          const crew = this.resources.find(resource => resource.id === record.id);
-          const addButton = target.closest('.crew-add-button');
-          if (crew && !record.isLeaf && addButton instanceof HTMLElement) {
-            this.openCrewPeoplePicker(record.id, crew.name, addButton);
-            event.preventDefault();
-          }
-        },
         copy: ({ eventRecords }: { eventRecords: ProjectTimeRecord[] }) => {
           this.copiedProjectTimes = captureProjectTimes(eventRecords);
         },
@@ -311,61 +236,6 @@ export class AppComponent implements AfterViewInit, OnDestroy {
         }
       }
     });
-  }
-
-  get availablePeople(): Person[] {
-    const crewMemberIds = this.activeCrewId === null
-      ? undefined
-      : this.crewMemberships.get(this.activeCrewId);
-    return filterPeopleToAdd(
-      this.people,
-      this.crewSearchQuery,
-      personId => Boolean(crewMemberIds?.has(personId))
-    );
-  }
-
-  openCrewPeoplePicker(crewId: number | string, crewName: string, button: HTMLElement): void {
-    const bounds = button.getBoundingClientRect();
-    this.activeCrewId = crewId;
-    this.activeCrewName = crewName;
-    this.crewSearchQuery = '';
-    this.crewPickerPosition = {
-      left: Math.min(bounds.right + 8, window.innerWidth - 300),
-      top: Math.min(bounds.top, window.innerHeight - 320)
-    };
-  }
-
-  updateCrewSearchQuery(event: Event): void {
-    this.crewSearchQuery = (event.target as HTMLInputElement).value;
-  }
-
-  addPersonToCrew(person: Person): void {
-    if (this.activeCrewId === null || !this.scheduler) {
-      return;
-    }
-
-    const crew = this.scheduler.resourceStore.getById(this.activeCrewId);
-    const crewData = this.resources.find(resource => resource.id === this.activeCrewId);
-    const crewMemberIds = this.crewMemberships.get(this.activeCrewId);
-    if (!crew || !crewData || !crewMemberIds || crewMemberIds.has(person.id)) {
-      return;
-    }
-
-    const membership = {
-      id: `crew-membership-${this.nextCrewMembershipId++}`,
-      name: person.name
-    };
-    crew.appendChild(membership);
-    (crewData.children ??= []).push(membership);
-    crewMemberIds.add(person.id);
-    void this.scheduler.expand(crew);
-    this.closeCrewPeoplePicker();
-  }
-
-  closeCrewPeoplePicker(): void {
-    this.activeCrewId = null;
-    this.activeCrewName = '';
-    this.crewSearchQuery = '';
   }
 
   resetZoom(): void {
