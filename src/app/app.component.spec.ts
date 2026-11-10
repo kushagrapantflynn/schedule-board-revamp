@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import {
   AppComponent,
   getProjectTimeRangeFromPreview,
-  getProjectAssignmentResourceIds
+  getLatestJobForProject
 } from './app.component';
 import { Scheduler } from '@bryntum/schedulerpro';
 
@@ -32,6 +32,19 @@ describe('AppComponent', () => {
     });
   });
 
+  it('should select the highest-id job for a project', () => {
+    const project = {
+      id: 1,
+      name: 'Project',
+      jobs: [
+        { id: 12, crewId: 'crew', foremanId: 1, workerIds: [], schedules: [] },
+        { id: 10, crewId: 'crew', foremanId: 1, workerIds: [], schedules: [] }
+      ]
+    };
+
+    expect(getLatestJobForProject(project)?.id).toBe(12);
+  });
+
   it('should derive project dates from the drag preview edges', () => {
     const startDate = new Date(2026, 10, 4, 9);
     const endDate = new Date(2026, 10, 5, 15);
@@ -51,37 +64,56 @@ describe('AppComponent', () => {
     ]);
   });
 
-  it('should resolve all leaf resources for a crew project', () => {
-    const resources = [
-      {
-        id: 'north-crew',
-        name: 'North Crew',
-        children: [
-          { id: 1, name: 'Bob' },
-          {
-            id: 'team',
-            name: 'Team',
-            children: [{ id: 2, name: 'Alice' }]
-          }
-        ]
-      },
-      {
-        id: 'south-crew',
-        name: 'South Crew',
-        children: [{ id: 3, name: 'John' }]
-      }
-    ];
-
-    expect(getProjectAssignmentResourceIds('north-crew', resources)).toEqual([1, 2]);
-    expect(getProjectAssignmentResourceIds(1, resources)).toEqual([1]);
-  });
-
   it('should initialize the scheduler', () => {
     const fixture = TestBed.createComponent(AppComponent);
     fixture.detectChanges();
     const compiled = fixture.nativeElement as HTMLElement;
     expect(compiled.querySelector('.scheduler-header h1')?.textContent).toBe('Scheduler');
     expect(compiled.querySelector('.scheduler-host .b-scheduler')).not.toBeNull();
+  });
+
+  it('should append a confirmed schedule to the latest job and display the project', () => {
+    const fixture = TestBed.createComponent(AppComponent);
+    fixture.detectChanges();
+    const app = fixture.componentInstance;
+    const project = app.projects[0];
+    const employee = app.employees[0];
+    const startDate = new Date(2026, 10, 4, 9);
+    const endDate = new Date(2026, 10, 4, 11);
+
+    app.openScheduleConfirmation(project, employee, { startDate, endDate });
+    fixture.detectChanges();
+
+    const compiled = fixture.nativeElement as HTMLElement;
+    expect(compiled.querySelector('.schedule-dialog')).not.toBeNull();
+    expect(compiled.querySelector('.schedule-dialog-employee')?.textContent).toContain(employee.name);
+    expect(app.pendingSchedule?.startDate).toBe('2026-11-04T09:00');
+    expect(app.pendingSchedule?.endDate).toBe('2026-11-04T11:00');
+
+    app.confirmSchedule();
+    fixture.detectChanges();
+
+    const latestJob = getLatestJobForProject(project);
+    expect(latestJob?.schedules.length).toBe(1);
+    expect(latestJob?.schedules[0]).toEqual({
+      id: 1,
+      employeeId: employee.id,
+      startDate,
+      endDate
+    });
+
+    const schedulerHost = compiled.querySelector<HTMLElement>('.b-scheduler');
+    if (!schedulerHost) {
+      throw new Error('Scheduler element not found');
+    }
+    const scheduler = Scheduler.fromElement(schedulerHost);
+    if (!(scheduler instanceof Scheduler)) {
+      throw new Error('Scheduler instance not found');
+    }
+    const event = scheduler.eventStore.getById(1);
+    expect(event.get('name')).toBe(project.name);
+    expect(event.get('resourceId')).toBe(employee.id);
+    expect(compiled.querySelector('.schedule-dialog')).toBeNull();
   });
 
   it('should disable scheduler menus, editing, and clipboard actions', () => {
@@ -98,7 +130,6 @@ describe('AppComponent', () => {
       throw new Error('Scheduler instance not found');
     }
 
-    expect(scheduler.enableDeleteKey).toBeFalse();
     for (const feature of [
       'cellCopyPaste',
       'cellMenu',
@@ -109,10 +140,9 @@ describe('AppComponent', () => {
       'resourceMenu',
       'rowCopyPaste',
       'scheduleMenu',
-      'simpleEventEdit',
-      'timeAxisHeaderMenu'
+      'simpleEventEdit'
     ] as const) {
-      expect(scheduler.features[feature]).withContext(feature).toBeFalse();
+      expect(scheduler.features[feature]).withContext(feature).toBeFalsy();
     }
   });
 

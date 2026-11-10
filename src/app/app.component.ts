@@ -1,4 +1,4 @@
-import { isPlatformBrowser, NgFor } from '@angular/common';
+import { isPlatformBrowser, NgFor, NgIf } from '@angular/common';
 import { AfterViewInit, Component, ElementRef, Inject, OnDestroy, PLATFORM_ID, ViewChild } from '@angular/core';
 import { DragHelper, Scheduler } from '@bryntum/schedulerpro';
 
@@ -8,6 +8,33 @@ type ProjectDropEvent = Parameters<Exclude<DragHelper['onDrop'], string>>[0];
 interface Project {
   id: number;
   name: string;
+  jobs: Job[];
+}
+
+interface Job {
+  id: number;
+  crewId: string;
+  foremanId: number;
+  workerIds: number[];
+  schedules: Schedule[];
+}
+
+interface Schedule {
+  id: number;
+  employeeId: number;
+  startDate: Date;
+  endDate: Date;
+}
+
+interface Employee {
+  id: number;
+  name: string;
+}
+
+interface Crew {
+  id: string;
+  name: string;
+  employeeIds: number[];
 }
 
 interface Resource {
@@ -20,6 +47,15 @@ interface Resource {
 interface ProjectTimeRange {
   startDate: Date;
   endDate: Date;
+}
+
+interface PendingSchedule {
+  projectId: number;
+  projectName: string;
+  employeeId: number;
+  employeeName: string;
+  startDate: string;
+  endDate: string;
 }
 
 type PreviewDateMapper = (
@@ -39,38 +75,23 @@ export function getProjectTimeRangeFromPreview(
   };
 }
 
-export function getProjectAssignmentResourceIds(
-  resourceId: number | string,
-  resources: readonly Resource[]
-): (number | string)[] {
-  const findResource = (items: readonly Resource[]): Resource | undefined => {
-    for (const resource of items) {
-      if (resource.id === resourceId) {
-        return resource;
-      }
+export function getLatestJobForProject(project: Project): Job | undefined {
+  return project.jobs.reduce<Job | undefined>(
+    (latest, job) => !latest || job.id > latest.id ? job : latest,
+    undefined
+  );
+}
 
-      const childResource = resource.children && findResource(resource.children);
-      if (childResource) {
-        return childResource;
-      }
-    }
-
-    return undefined;
-  };
-
-  const getLeafResourceIds = (resource: Resource): (number | string)[] =>
-    resource.children?.length
-      ? resource.children.flatMap(getLeafResourceIds)
-      : [resource.id];
-
-  const resource = findResource(resources);
-  return resource ? getLeafResourceIds(resource) : [];
+function toDateTimeLocal(date: Date): string {
+  const pad = (value: number): string => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}` +
+    `T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [NgFor],
+  imports: [NgFor, NgIf],
   templateUrl: './app.component.html',
   styleUrls: ['./app.component.scss']
 })
@@ -81,33 +102,62 @@ export class AppComponent implements AfterViewInit, OnDestroy {
   @ViewChild('schedulerHost', { static: true })
   private schedulerHost!: ElementRef<HTMLDivElement>;
 
-  readonly projects: Project[] = [
-    { id: 101, name: 'Kitchen Remodel' },
-    { id: 102, name: 'Roof Repair' },
-    { id: 103, name: 'Electrical Upgrade' }
+  readonly employees: Employee[] = [
+    { id: 1, name: 'Bob' },
+    { id: 2, name: 'Alice' },
+    { id: 3, name: 'John' }
   ];
 
-  private readonly resources: Resource[] = [
+  private readonly crews: Crew[] = [
+    { id: 'north-crew', name: 'North Crew', employeeIds: [1, 2] },
+    { id: 'south-crew', name: 'South Crew', employeeIds: [3] }
+  ];
+
+  readonly projects: Project[] = [
     {
-      id: 'north-crew',
-      name: 'North Crew',
-      expanded: true,
-      children: [
-        { id: 1, name: 'Bob' },
-        { id: 2, name: 'Alice' }
+      id: 101,
+      name: 'Kitchen Remodel',
+      jobs: [
+        { id: 1001, crewId: 'north-crew', foremanId: 1, workerIds: [2], schedules: [] },
+        { id: 1002, crewId: 'south-crew', foremanId: 3, workerIds: [], schedules: [] }
       ]
     },
     {
-      id: 'south-crew',
-      name: 'South Crew',
-      expanded: true,
-      children: [{ id: 3, name: 'John' }]
+      id: 102,
+      name: 'Roof Repair',
+      jobs: [
+        { id: 2001, crewId: 'north-crew', foremanId: 1, workerIds: [2], schedules: [] },
+        { id: 2002, crewId: 'south-crew', foremanId: 3, workerIds: [], schedules: [] }
+      ]
+    },
+    {
+      id: 103,
+      name: 'Electrical Upgrade',
+      jobs: [
+        { id: 3001, crewId: 'north-crew', foremanId: 1, workerIds: [2], schedules: [] },
+        { id: 3002, crewId: 'south-crew', foremanId: 3, workerIds: [], schedules: [] }
+      ]
     }
   ];
+
+  private readonly resources: Resource[] = this.crews.map(crew => ({
+    id: crew.id,
+    name: crew.name,
+    expanded: true,
+    children: crew.employeeIds.map(employeeId => {
+      const employee = this.employees.find(item => item.id === employeeId);
+      if (!employee) {
+        throw new Error(`Employee ${employeeId} is missing from crew ${crew.id}`);
+      }
+      return { id: employee.id, name: employee.name };
+    })
+  }));
 
   private scheduler?: Scheduler;
   private projectDrag?: DragHelper;
   private draggedProjectTimeRange: ProjectTimeRange | null = null;
+  private nextScheduleId = 1;
+  pendingSchedule: PendingSchedule | null = null;
   private readonly weekViewPreset = {
     base: 'weekAndDay',
     timeResolution: { unit: 'minute' as const, increment: 15 }
@@ -146,7 +196,8 @@ export class AppComponent implements AfterViewInit, OnDestroy {
         headerMenu: false,
         resourceMenu: false,
         rowCopyPaste: false,
-        scheduleMenu: false
+        scheduleMenu: false,
+        simpleEventEdit: false
       },
       resources: this.resources,
       events: []
@@ -173,28 +224,92 @@ export class AppComponent implements AfterViewInit, OnDestroy {
           const projectId = Number(context.element.dataset['projectId']);
           const project = this.projects.find(item => item.id === projectId);
           const resource = this.scheduler?.resolveResourceRecord(context.target);
-          const resourceIds = resource
-            ? getProjectAssignmentResourceIds(resource.id, this.resources)
-            : [];
+          const employee = resource && this.employees.find(item => item.id === resource.id);
           const timeRange = this.draggedProjectTimeRange;
 
           this.draggedProjectTimeRange = null;
 
-          if (!context.valid || !project || !resourceIds.length || !timeRange) {
+          if (!context.valid || !project || !employee || !timeRange) {
             return;
           }
 
-          for (const resourceId of resourceIds) {
-            this.scheduler?.eventStore.add({
-              name: project.name,
-              startDate: timeRange.startDate,
-              endDate: timeRange.endDate,
-              resourceId
-            });
-          }
+          this.openScheduleConfirmation(project, employee, timeRange);
         }
       }
     });
+  }
+
+  get isPendingScheduleValid(): boolean {
+    if (!this.pendingSchedule) {
+      return false;
+    }
+
+    const startDate = new Date(this.pendingSchedule.startDate);
+    const endDate = new Date(this.pendingSchedule.endDate);
+    return !Number.isNaN(startDate.getTime()) &&
+      !Number.isNaN(endDate.getTime()) &&
+      startDate < endDate;
+  }
+
+  openScheduleConfirmation(
+    project: Project,
+    employee: Employee,
+    timeRange: ProjectTimeRange
+  ): void {
+    this.pendingSchedule = {
+      projectId: project.id,
+      projectName: project.name,
+      employeeId: employee.id,
+      employeeName: employee.name,
+      startDate: toDateTimeLocal(timeRange.startDate),
+      endDate: toDateTimeLocal(timeRange.endDate)
+    };
+  }
+
+  updateScheduleDate(event: Event, field: 'startDate' | 'endDate'): void {
+    if (this.pendingSchedule) {
+      this.pendingSchedule[field] = (event.target as HTMLInputElement).value;
+    }
+  }
+
+  confirmSchedule(): void {
+    const pending = this.pendingSchedule;
+    if (!pending || !this.scheduler || !this.isPendingScheduleValid) {
+      return;
+    }
+
+    const project = this.projects.find(item => item.id === pending.projectId);
+    const employee = this.employees.find(item => item.id === pending.employeeId);
+    if (!project || !employee) {
+      throw new Error('The project or employee for this schedule no longer exists');
+    }
+
+    const job = getLatestJobForProject(project);
+    if (!job) {
+      throw new Error(`Project ${project.id} has no job to schedule`);
+    }
+
+    const schedule: Schedule = {
+      id: this.nextScheduleId,
+      employeeId: employee.id,
+      startDate: new Date(pending.startDate),
+      endDate: new Date(pending.endDate)
+    };
+
+    this.scheduler.eventStore.add({
+      id: schedule.id,
+      name: project.name,
+      startDate: schedule.startDate,
+      endDate: schedule.endDate,
+      resourceId: employee.id
+    });
+    job.schedules.push(schedule);
+    this.nextScheduleId++;
+    this.pendingSchedule = null;
+  }
+
+  cancelSchedule(): void {
+    this.pendingSchedule = null;
   }
 
   resetZoom(): void {

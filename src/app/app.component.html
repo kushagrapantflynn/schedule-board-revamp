@@ -12,7 +12,7 @@
       </div>
     </div>
     <p class="project-list-note">
-      Production refreshes this list after event changes and displays only unassigned projects; that existing behavior is not implemented in this demo.
+      Drag a project onto an employee row to schedule it.
     </p>
   </aside>
 
@@ -26,5 +26,38 @@
     </header>
     <div #schedulerHost class="scheduler-host"></div>
   </section>
+
+  <div *ngIf="pendingSchedule" class="schedule-dialog-backdrop">
+    <section class="schedule-dialog" role="dialog" aria-modal="true" aria-labelledby="schedule-dialog-title">
+      <h2 id="schedule-dialog-title">Confirm schedule</h2>
+      <p class="schedule-dialog-project">{{ pendingSchedule.projectName }}</p>
+      <p class="schedule-dialog-employee">Employee: {{ pendingSchedule.employeeName }}</p>
+      <form (submit)="$event.preventDefault(); confirmSchedule()">
+        <label>
+          Start
+          <input
+            type="datetime-local"
+            [value]="pendingSchedule.startDate"
+            (input)="updateScheduleDate($event, 'startDate')">
+        </label>
+        <label>
+          End
+          <input
+            type="datetime-local"
+            [value]="pendingSchedule.endDate"
+            (input)="updateScheduleDate($event, 'endDate')">
+        </label>
+        <p *ngIf="!isPendingScheduleValid" class="schedule-dialog-error">
+          Enter a valid end date and time after the start.
+        </p>
+        <footer class="schedule-dialog-actions">
+          <button type="button" class="schedule-dialog-cancel" (click)="cancelSchedule()">Cancel</button>
+          <button type="submit" class="schedule-dialog-confirm" [disabled]="!isPendingScheduleValid">
+            Confirm schedule
+          </button>
+        </footer>
+      </form>
+    </section>
+  </div>
 
 </main>
