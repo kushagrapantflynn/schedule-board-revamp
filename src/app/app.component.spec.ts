@@ -4,6 +4,7 @@ import {
   getProjectTimeRangeFromPreview,
   getLatestJobForProject,
   captureProjectTimes,
+  getUncoveredTimeRanges,
   restoreProjectTimes
 } from './app.component';
 import { Scheduler, SchedulerEventModel, SchedulerProjectModel, SchedulerResourceModel } from '@bryntum/schedulerpro';
@@ -13,6 +14,95 @@ describe('AppComponent', () => {
     await TestBed.configureTestingModule({
       imports: [AppComponent],
     }).compileComponents();
+  });
+
+  it('should calculate exact gaps using combined, overlapping, adjacent foreman coverage', () => {
+    const time = (hour: number) => new Date(2026, 10, 11, hour);
+    const worker = { startDate: time(8), endDate: time(17) };
+    const range = (start: number, end: number) => ({ startDate: time(start), endDate: time(end) });
+    expect(getUncoveredTimeRanges(worker, [])).toEqual([worker]);
+    expect(getUncoveredTimeRanges(worker, [range(7, 10), range(9, 12), range(12, 14), range(16, 18)]))
+      .toEqual([range(14, 16)]);
+    expect(getUncoveredTimeRanges(worker, [range(10, 15)])).toEqual([range(8, 10), range(15, 17)]);
+    expect(getUncoveredTimeRanges(worker, [range(8, 17)])).toEqual([]);
+    expect(getUncoveredTimeRanges(worker, [range(5, 8), range(17, 20)])).toEqual([worker]);
+    expect(getUncoveredTimeRanges(worker, [range(7, 18)])).toEqual([]);
+  });
+
+  it('should dynamically highlight only uncovered portions and combine foremen across jobs of the same project', async () => {
+    const fixture = TestBed.createComponent(AppComponent);
+    fixture.detectChanges();
+    const app = fixture.componentInstance;
+    const host = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('.b-scheduler')!;
+    const scheduler = Scheduler.fromElement(host);
+    if (!(scheduler instanceof Scheduler) || !(scheduler.project instanceof SchedulerProjectModel)) {
+      throw new Error('Scheduler not initialized');
+    }
+    const engine = scheduler.project;
+    const time = (hour: number) => {
+      const date = new Date(scheduler.startDate);
+      date.setDate(date.getDate() + 2);
+      date.setHours(hour);
+      return date;
+    };
+    const settle = async () => {
+      await engine.commitAsync();
+      await Promise.resolve();
+      fixture.detectChanges();
+    };
+    const project = app.projects[0];
+    app.openScheduleConfirmation(project, app.crews[0].foreman, { startDate: time(8), endDate: time(17) });
+    app.confirmSchedule();
+    await settle();
+    const foreman = scheduler.eventStore.getById(1);
+    if (!(foreman instanceof SchedulerEventModel)) {
+      throw new Error('Foreman event missing');
+    }
+    expect(app.coverageWarnings).toEqual([]);
+    foreman.set({ endDate: time(15) });
+    await settle();
+    expect(app.coverageWarnings.map(warning => [warning.startDate, warning.endDate]))
+      .toEqual([[time(15), time(17)]]);
+    const compiled = fixture.nativeElement as HTMLElement;
+    expect(compiled.querySelector('[role="alert"]')?.textContent).toContain('Alice');
+    const gap = compiled.querySelector<HTMLElement>('.schedule-coverage-gap')!;
+    expect(gap).not.toBeNull();
+    expect(parseFloat(gap.style.left)).toBeCloseTo(100 * 7 / 9, 1);
+    expect(parseFloat(gap.style.width)).toBeCloseTo(100 * 2 / 9, 1);
+    expect(gap.textContent).toContain('\u26a0');
+    expect(scheduler.eventStore.count).toBe(2);
+    expect(project.jobs[1].schedules[0].endDate).toEqual(time(15));
+
+    foreman.set({ endDate: time(17) });
+    await settle();
+    expect(app.coverageWarnings).toEqual([]);
+    expect(compiled.querySelector('.schedule-coverage-gap')).toBeNull();
+    expect(compiled.querySelector('[role="alert"]')).toBeNull();
+
+    foreman.set({ startDate: time(10), endDate: time(15) });
+    await settle();
+    expect(app.coverageWarnings.length).toBe(2);
+    app.openScheduleConfirmation(project, app.crews[1].foreman, { startDate: time(15), endDate: time(17) });
+    app.confirmSchedule();
+    const otherForemanSchedule = project.jobs[1].schedules.pop()!;
+    project.jobs[0].schedules.push(otherForemanSchedule);
+    await settle();
+    expect(app.coverageWarnings.map(warning => [warning.startDate, warning.endDate]))
+      .toEqual([[time(8), time(10)]]);
+
+    app.openScheduleConfirmation(app.projects[1], app.crews[0].foreman, { startDate: time(8), endDate: time(10) });
+    app.pendingSchedule!.selectedWorkerIds.clear();
+    app.confirmSchedule();
+    await settle();
+    expect(app.coverageWarnings.length).toBe(1);
+    scheduler.eventStore.remove(foreman);
+    await settle();
+    expect(app.coverageWarnings.map(warning => [warning.startDate, warning.endDate]))
+      .toEqual([[time(8), time(15)]]);
+    scheduler.eventStore.remove(scheduler.eventStore.getById(2));
+    await settle();
+    expect(app.coverageWarnings).toEqual([]);
+    expect(compiled.querySelector('.schedule-coverage-gap')).toBeNull();
   });
 
   it('should create the app', () => {

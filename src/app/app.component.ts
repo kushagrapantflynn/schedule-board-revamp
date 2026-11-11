@@ -1,4 +1,4 @@
-import { isPlatformBrowser, NgFor, NgIf } from '@angular/common';
+import { DatePipe, isPlatformBrowser, NgFor, NgIf } from '@angular/common';
 import { AfterViewInit, Component, ElementRef, Inject, OnDestroy, PLATFORM_ID, ViewChild } from '@angular/core';
 import { DragHelper, Model, Scheduler, SchedulerEventModel, SchedulerResourceModel, Toast } from '@bryntum/schedulerpro';
 
@@ -49,6 +49,39 @@ interface Resource {
 interface ProjectTimeRange {
   startDate: Date;
   endDate: Date;
+}
+
+interface CoverageWarning extends ProjectTimeRange {
+  scheduleId: number;
+  projectName: string;
+  employeeName: string;
+}
+
+export function getUncoveredTimeRanges(
+  worker: ProjectTimeRange,
+  foremen: readonly ProjectTimeRange[]
+): ProjectTimeRange[] {
+  const end = worker.endDate.getTime();
+  let cursor = worker.startDate.getTime();
+  const gaps: ProjectTimeRange[] = [];
+  const coverage = foremen
+    .map(range => ({
+      start: Math.max(cursor, range.startDate.getTime()),
+      end: Math.min(end, range.endDate.getTime())
+    }))
+    .filter(range => range.end > range.start)
+    .sort((a, b) => a.start - b.start);
+
+  for (const range of coverage) {
+    if (range.start > cursor) {
+      gaps.push({ startDate: new Date(cursor), endDate: new Date(range.start) });
+    }
+    cursor = Math.max(cursor, range.end);
+  }
+  if (cursor < end) {
+    gaps.push({ startDate: new Date(cursor), endDate: new Date(end) });
+  }
+  return gaps;
 }
 
 interface ProjectTimeRecord {
@@ -139,7 +172,7 @@ export function restoreProjectTimes(
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [NgFor, NgIf],
+  imports: [DatePipe, NgFor, NgIf],
   templateUrl: './app.component.html',
   styleUrls: ['./app.component.scss']
 })
@@ -238,6 +271,10 @@ export class AppComponent implements AfterViewInit, OnDestroy {
   private copiedTimes = new Map<number | string, ProjectTimeRange>();
   private copiedSchedules = new Map<number | string, { project: Project; job: Job }>();
   pendingSchedule: PendingSchedule | null = null;
+  coverageWarnings: CoverageWarning[] = [];
+  private uncoveredRanges = new Map<number | string, ProjectTimeRange[]>();
+  private coverageUpdateQueued = false;
+  private destroyed = false;
   private readonly weekViewPreset = {
     base: 'weekAndDay',
     timeResolution: { unit: 'minute' as const, increment: 15 }
@@ -260,6 +297,36 @@ export class AppComponent implements AfterViewInit, OnDestroy {
       snap: true,
       rowHeight: 64,
       enableDeleteKey: true,
+      project: {
+        onDataReady: () => this.queueCoverageUpdate()
+      },
+      eventRenderer: ({ eventRecord, renderData }) => {
+        const scheduler = this.scheduler;
+        if (scheduler) {
+          const visibleStart = Math.max(new Date(eventRecord.startDate).getTime(), scheduler.startDate.getTime());
+          const visibleEnd = Math.min(new Date(eventRecord.endDate).getTime(), scheduler.endDate.getTime());
+          const left = scheduler.getCoordinateFromDate(visibleStart);
+          const width = scheduler.getCoordinateFromDate(visibleEnd) - left;
+          for (const range of this.uncoveredRanges.get(eventRecord.id) ?? []) {
+            const start = Math.max(visibleStart, range.startDate.getTime());
+            const end = Math.min(visibleEnd, range.endDate.getTime());
+            if (start >= end || width <= 0) {
+              continue;
+            }
+            renderData.children.push({
+              tag: 'span',
+              className: 'schedule-coverage-gap',
+              style: {
+                left: `${100 * (scheduler.getCoordinateFromDate(start) - left) / width}%`,
+                width: `${100 * (scheduler.getCoordinateFromDate(end) - scheduler.getCoordinateFromDate(start)) / width}%`
+              },
+              title: `No foreman on this project: ${range.startDate.toLocaleString()} - ${range.endDate.toLocaleString()}`,
+              children: [{ tag: 'span', className: 'schedule-coverage-hazard', text: '\u26a0\ufe0f' }]
+            });
+          }
+        }
+        return { tag: 'span', className: 'schedule-project-label', text: eventRecord.name };
+      },
       columns: [{
         type: 'tree',
         text: 'Resource',
@@ -325,6 +392,7 @@ export class AppComponent implements AfterViewInit, OnDestroy {
     });
 
     this.scheduler.eventStore.on({
+      change: () => this.queueCoverageUpdate(),
       remove: ({ records }: { records: Model[] }) => {
         const removedIds = new Set(records.map(record => record.id));
         for (const project of this.projects) {
@@ -334,6 +402,7 @@ export class AppComponent implements AfterViewInit, OnDestroy {
         }
       }
     });
+    this.scheduler.assignmentStore.on({ change: () => this.queueCoverageUpdate() });
 
     this.projectDrag = new DragHelper({
       outerElement: this.projectList.nativeElement.closest('.container') as HTMLElement,
@@ -525,6 +594,7 @@ export class AppComponent implements AfterViewInit, OnDestroy {
     job.schedules.push(...schedules);
     this.nextScheduleId += schedules.length;
     this.pendingSchedule = null;
+    this.queueCoverageUpdate();
   }
 
   cancelSchedule(): void {
@@ -583,6 +653,68 @@ export class AppComponent implements AfterViewInit, OnDestroy {
         owner.job.schedules.push(schedule);
       }
     });
+    this.queueCoverageUpdate();
+  }
+
+  private queueCoverageUpdate(): void {
+    if (this.coverageUpdateQueued || this.destroyed) {
+      return;
+    }
+    this.coverageUpdateQueued = true;
+    queueMicrotask(() => {
+      this.coverageUpdateQueued = false;
+      if (!this.destroyed) {
+        this.updateForemanCoverage();
+      }
+    });
+  }
+
+  private updateForemanCoverage(): void {
+    const scheduler = this.scheduler;
+    if (!scheduler) {
+      return;
+    }
+    const foremanIds = new Set(this.crews.map(crew => crew.foreman.id));
+    const uncovered = new Map<number | string, ProjectTimeRange[]>();
+    const warnings: CoverageWarning[] = [];
+    for (const project of this.projects) {
+      const schedules = project.jobs.flatMap(job => job.schedules);
+      for (const schedule of schedules) {
+        const record = scheduler.eventStore.getById(schedule.id);
+        if (!(record instanceof SchedulerEventModel)) {
+          continue;
+        }
+        const employee = this.employees.find(item => item.id === record.resourceId);
+        if (!employee) {
+          throw new Error(`Schedule ${schedule.id} is assigned to an unknown employee`);
+        }
+        schedule.employee = employee;
+        schedule.startDate = new Date(record.startDate);
+        schedule.endDate = new Date(record.endDate);
+      }
+      const foremen = schedules.filter(schedule => foremanIds.has(schedule.employee.id));
+      for (const schedule of schedules) {
+        if (foremanIds.has(schedule.employee.id)) {
+          continue;
+        }
+        const gaps = getUncoveredTimeRanges(schedule, foremen);
+        if (gaps.length) {
+          uncovered.set(schedule.id, gaps);
+          warnings.push(...gaps.map(range => ({
+            ...range,
+            scheduleId: schedule.id,
+            projectName: project.name,
+            employeeName: schedule.employee.name
+          })));
+        }
+      }
+    }
+    const changed = JSON.stringify(warnings) !== JSON.stringify(this.coverageWarnings);
+    this.uncoveredRanges = uncovered;
+    this.coverageWarnings = warnings;
+    if (changed) {
+      scheduler.refreshRows();
+    }
   }
 
   resetZoom(): void {
@@ -605,6 +737,7 @@ export class AppComponent implements AfterViewInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.destroyed = true;
     this.projectDrag?.destroy();
     this.scheduler?.destroy();
   }

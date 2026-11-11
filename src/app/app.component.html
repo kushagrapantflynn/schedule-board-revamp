@@ -24,6 +24,15 @@
         Reset zoom
       </button>
     </header>
+    <aside *ngIf="coverageWarnings.length" class="coverage-warning" role="alert" aria-label="Foreman coverage warning">
+      <strong>&#9888;&#65039; Workers scheduled without foreman coverage</strong>
+      <ul>
+        <li *ngFor="let warning of coverageWarnings">
+          {{ warning.employeeName }} &mdash; {{ warning.projectName }}:
+          {{ warning.startDate | date:'MMM d, h:mm a' }} &ndash; {{ warning.endDate | date:'MMM d, h:mm a' }}
+        </li>
+      </ul>
+    </aside>
     <div #schedulerHost class="scheduler-host"></div>
   </section>
 
