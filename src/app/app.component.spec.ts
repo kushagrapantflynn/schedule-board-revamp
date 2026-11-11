@@ -111,6 +111,94 @@ describe('AppComponent', () => {
     expect(app).toBeTruthy();
   });
 
+  it('should disable empty-row creation and edit existing schedules from double-click and the event menu', async () => {
+    const fixture = TestBed.createComponent(AppComponent);
+    fixture.detectChanges();
+    const app = fixture.componentInstance;
+    const host = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('.b-scheduler')!;
+    const scheduler = Scheduler.fromElement(host);
+    if (!(scheduler instanceof Scheduler) || !(scheduler.project instanceof SchedulerProjectModel)) {
+      throw new Error('Scheduler not initialized');
+    }
+    const engine = scheduler.project;
+    const time = (hour: number) => {
+      const date = new Date(scheduler.startDate);
+      date.setDate(date.getDate() + 2);
+      date.setHours(hour, 0, 0, 0);
+      return date;
+    };
+    const settle = async () => {
+      await engine.commitAsync();
+      await Promise.resolve();
+      fixture.detectChanges();
+    };
+    host.querySelector('.b-sch-timeaxis-cell')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await settle();
+    expect(scheduler.eventStore.count).toBe(0);
+
+    const project = app.projects[0];
+    app.openScheduleConfirmation(project, app.crews[0].foreman, { startDate: time(8), endDate: time(17) });
+    app.confirmSchedule();
+    await settle();
+    const foreman = scheduler.eventStore.getById(1);
+    const resource = scheduler.resourceStore.getById(app.crews[0].foreman.id);
+    if (!(foreman instanceof SchedulerEventModel) || !(resource instanceof SchedulerResourceModel)) {
+      throw new Error('Foreman event missing');
+    }
+    const edit = scheduler.features.eventEdit;
+    const editSpy = spyOn(edit, 'editEvent').and.callThrough();
+    await fixture.whenStable();
+    scheduler.getElementFromEventRecord(foreman, resource)!
+      .dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    expect(editSpy).toHaveBeenCalled();
+    await editSpy.calls.mostRecent().returnValue;
+    expect(edit.isEditing).toBeTrue();
+    expect(edit.nameField.readOnly).toBeTrue();
+    expect(edit.nameField.value).toBe(project.name);
+    edit.endTimeField.value = time(15);
+    const saved = new Promise<void>(resolve => scheduler.on({ afterEventEdit: () => resolve(), once: true }));
+    edit.saveButton.element.click();
+    await saved;
+    await settle();
+    const job = getLatestJobForProject(project)!;
+    expect(job.schedules[0].endDate).toEqual(time(15));
+    expect(job.schedules[1].endDate).toEqual(time(17));
+    expect(app.coverageWarnings.map(warning => [warning.startDate, warning.endDate]))
+      .toEqual([[time(15), time(17)]]);
+    expect(foreman.name).toBe(project.name);
+    expect(scheduler.eventStore.count).toBe(2);
+
+    scheduler.getElementFromEventRecord(foreman, resource)!
+      .dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
+    const editMenuItem = document.querySelector<HTMLElement>('.b-menuitem[data-ref="editEvent"]');
+    expect(editMenuItem).not.toBeNull();
+    editMenuItem!.click();
+    expect(editSpy.calls.count()).toBe(2);
+    await editSpy.calls.mostRecent().returnValue;
+    edit.endTimeField.value = time(17);
+    const resaved = new Promise<void>(resolve => scheduler.on({ afterEventEdit: () => resolve(), once: true }));
+    edit.saveButton.element.click();
+    await resaved;
+    await settle();
+    expect(job.schedules[0].endDate).toEqual(time(17));
+    expect(app.coverageWarnings).toEqual([]);
+
+    await edit.editEvent(foreman);
+    edit.resourceField.value = app.crews[1].foreman.id;
+    const reassigned = new Promise<void>(resolve => scheduler.on({ afterEventEdit: () => resolve(), once: true }));
+    edit.saveButton.element.click();
+    await reassigned;
+    await settle();
+    expect(job.schedules[0].employee).toBe(app.crews[1].foreman);
+    expect(job.schedules.length).toBe(2);
+
+    await edit.editEvent(foreman);
+    edit.endTimeField.value = time(12);
+    edit.cancelButton.element.click();
+    await settle();
+    expect(job.schedules[0].endDate).toEqual(time(17));
+  });
+
   it('should render all project cards', () => {
     const fixture = TestBed.createComponent(AppComponent);
     fixture.detectChanges();
@@ -492,7 +580,7 @@ describe('AppComponent', () => {
     expect(scheduler.features.eventCopyPaste).toBeTruthy();
     expect(scheduler.features.eventMenu).toBeTruthy();
     expect(scheduler.features.scheduleMenu).toBeTruthy();
-    for (const feature of ['cellCopyPaste', 'cellMenu', 'rowCopyPaste', 'resourceMenu'] as const) {
+    for (const feature of ['cellCopyPaste', 'cellMenu', 'rowCopyPaste', 'resourceMenu', 'eventDragCreate'] as const) {
       expect(scheduler.features[feature]).withContext(feature).toBeFalse();
     }
 

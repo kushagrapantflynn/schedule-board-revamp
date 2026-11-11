@@ -301,6 +301,7 @@ export class AppComponent implements AfterViewInit, OnDestroy {
       snap: true,
       rowHeight: 64,
       enableDeleteKey: true,
+      createEventOnDblClick: false,
       project: {
         onDataReady: () => this.queueCoverageUpdate()
       },
@@ -341,8 +342,15 @@ export class AppComponent implements AfterViewInit, OnDestroy {
         tree: true,
         cellCopyPaste: false,
         cellMenu: false,
+        eventDragCreate: false,
         eventCopyPaste: true,
-        eventEdit: false,
+        eventEdit: {
+          showRecurringUI: false,
+          items: {
+            nameField: { label: 'Project', readOnly: true },
+            resourceField: { label: 'Employee', required: true, multiSelect: false }
+          }
+        },
         eventMenu: {
           items: {
             unassignEvent: false

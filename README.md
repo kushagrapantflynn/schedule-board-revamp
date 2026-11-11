@@ -16,6 +16,8 @@ Projects can only be dropped onto foreman rows. The confirmation dialog shows da
 
 Schedule items support copy, cut, paste, and delete using their context menus or keyboard shortcuts. Paste onto an employee row using the empty schedule area's context menu. Copies stay in the original job, keep the project label and copied dates, and receive a new schedule ID; cut/paste reassigns the existing schedule. Deletion also removes the schedule from its job. Resource-row clipboard and delete menu actions remain disabled.
 
+Double-click a schedule item or choose **Edit event** from its right-click menu to change its employee and start/end dates. Each edit affects only that schedule, keeps its project and job, and updates foreman coverage. The project name is read-only. Double-clicking or click-dragging across an empty row does not create an event; create schedules by dragging projects onto foremen instead.
+
 Worker schedules are checked against the combined coverage of all foremen on the same project (across its jobs). Only uncovered portions are highlighted yellow with a warning symbol, and a warning panel lists the affected workers and times. Coverage updates automatically after scheduling, moving, resizing, pasting, reassigning, or deleting items. Extending foreman coverage clears the relevant warning and highlight without splitting the worker's underlying schedule.
 
 ## Keyboard shortcuts
