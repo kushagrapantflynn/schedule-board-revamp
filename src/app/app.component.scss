@@ -133,6 +133,8 @@
 .schedule-dialog {
 	box-sizing: border-box;
 	width: min(100%, 400px);
+	max-height: calc(100vh - 32px);
+	overflow-y: auto;
 	padding: 20px;
 	border: 1px solid #d9e0e7;
 	border-radius: 6px;
@@ -151,12 +153,6 @@
 	font-weight: 650;
 }
 
-.schedule-dialog-employee {
-	margin: 0 0 16px;
-	color: #59636f;
-	font-size: 13px;
-}
-
 .schedule-dialog form,
 .schedule-dialog label {
 	display: flex;
@@ -173,7 +169,8 @@
 	font-size: 12px;
 }
 
-.schedule-dialog input {
+.schedule-dialog input,
+.schedule-dialog select {
 	box-sizing: border-box;
 	width: 100%;
 	padding: 8px;
@@ -181,6 +178,104 @@
 	border-radius: 4px;
 	font: inherit;
 	font-size: 13px;
+}
+
+.schedule-worker-list {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin-top: 10px;
+}
+
+.schedule-workers-empty {
+	color: #747d87;
+	font-size: 12px;
+}
+
+.other-worker-picker {
+	position: relative;
+}
+
+.other-worker-dropdown {
+	position: absolute;
+	top: 100%;
+	left: 0;
+	right: 0;
+	z-index: 1;
+	margin-top: 4px;
+	padding: 4px;
+	border: 1px solid #d9e0e7;
+	border-radius: 4px;
+	background: #fff;
+	box-shadow: 0 3px 8px rgb(25 38 51 / 8%);
+}
+
+.other-worker-results {
+	max-height: 180px;
+	overflow-y: auto;
+}
+
+.schedule-worker-option,
+.other-worker-option,
+.selected-other-worker {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 8px 10px;
+	border: 1px solid #d9e0e7;
+	border-radius: 4px;
+	background: #e6e9ed;
+	font: inherit;
+	font-size: 13px;
+	cursor: pointer;
+}
+
+.other-worker-option {
+	width: 100%;
+	border: 0;
+	text-align: left;
+}
+
+.schedule-worker-option strong,
+.other-worker-option strong,
+.selected-other-worker strong {
+	color: #303943;
+	font-weight: 700;
+}
+
+.worker-crew-name {
+	margin-left: auto;
+	color: #747d87;
+	font-weight: 400;
+	text-align: right;
+}
+
+.schedule-workers .worker-selected {
+	border-color: #8fc9a2;
+	background: #d9efdf;
+}
+
+.schedule-worker-list > button {
+	width: auto;
+	max-width: 100%;
+	justify-content: space-between;
+	gap: 12px;
+	background: #e6e9ed;
+	border-color: #d1d6dc;
+}
+
+.schedule-worker-list > button[aria-pressed="true"] {
+	background: #d9efdf;
+	border-color: #8fc9a2;
+}
+
+.schedule-workers button:focus-visible {
+	outline: 2px solid #e07a42;
+	outline-offset: 2px;
+}
+
+.schedule-workers button:hover {
+	filter: brightness(0.97);
 }
 
 .schedule-dialog-error {

@@ -108,7 +108,7 @@ describe('AppComponent', () => {
     for (const [id, name, workerIds] of [
       [6, "Maria's Crew", [7, 8]],
       [9, "David's Crew", [10, 11, 12]],
-      [13, "Sarah's Crew", [14, 15]]
+      [13, "Sarah's Crew", [14]]
     ] as const) {
       const resource = scheduler.resourceStore.getById(id);
       expect(resource.get('name')).toBe(name);
@@ -116,9 +116,8 @@ describe('AppComponent', () => {
         expect(resource.contains(workerId)).toBeTrue();
       }
     }
-    expect(app.employees.length).toBe(15);
-    expect(new Set(app.employees.map(employee => employee.id)).size).toBe(15);
-    expect(scheduler.resourceStore.count).toBe(15);
+    expect(new Set(app.employees.map(employee => employee.id)).size).toBe(app.employees.length);
+    expect(scheduler.resourceStore.count).toBe(app.employees.length);
   });
 
   it('should give a foreman without workers the same font weight as other foremen', () => {
@@ -136,13 +135,12 @@ describe('AppComponent', () => {
     expect(leaf.querySelector('.b-tree-icon')).not.toBeNull();
   });
 
-  for (const employeeIndex of [0, 1]) {
-    it(`should schedule a ${employeeIndex === 0 ? 'foreman' : 'worker'} on the latest job and display the project`, () => {
+    it('should schedule a foreman and selected workers on the latest job and display the project', () => {
       const fixture = TestBed.createComponent(AppComponent);
       fixture.detectChanges();
       const app = fixture.componentInstance;
       const project = app.projects[0];
-      const employee = app.employees[employeeIndex];
+      const employee = app.crews[0].foreman;
       const startDate = new Date(2026, 10, 4, 9);
       const endDate = new Date(2026, 10, 4, 11);
 
@@ -151,7 +149,8 @@ describe('AppComponent', () => {
 
       const compiled = fixture.nativeElement as HTMLElement;
       expect(compiled.querySelector('.schedule-dialog')).not.toBeNull();
-      expect(compiled.querySelector('.schedule-dialog-employee')?.textContent).toContain(employee.name);
+      expect(compiled.querySelector<HTMLSelectElement>('.schedule-dialog-foreman')?.value).toBe(String(employee.id));
+      expect(app.pendingSchedule?.selectedWorkerIds).toEqual(new Set([2]));
       expect(app.pendingSchedule?.startDate).toBe('2026-11-04T09:00');
       expect(app.pendingSchedule?.endDate).toBe('2026-11-04T11:00');
 
@@ -159,7 +158,7 @@ describe('AppComponent', () => {
       fixture.detectChanges();
 
       const latestJob = getLatestJobForProject(project);
-      expect(latestJob?.schedules.length).toBe(1);
+      expect(latestJob?.schedules.length).toBe(2);
       expect(latestJob?.schedules[0]).toEqual({
         id: 1,
         employee,
@@ -180,9 +179,171 @@ describe('AppComponent', () => {
       const event = scheduler.eventStore.getById(1);
       expect(event.get('name')).toBe(project.name);
       expect(event.get('resourceId')).toBe(employee.id);
+      expect(scheduler.eventStore.getById(2).get('resourceId')).toBe(2);
+      expect(latestJob?.schedules[1].employee).toBe(app.crews[0].workers[0]);
       expect(compiled.querySelector('.schedule-dialog')).toBeNull();
     });
-  }
+
+  it('should reject project confirmation on a worker', () => {
+    const fixture = TestBed.createComponent(AppComponent);
+    fixture.detectChanges();
+    const app = fixture.componentInstance;
+    app.openScheduleConfirmation(app.projects[0], app.crews[0].workers[0], {
+      startDate: new Date(2026, 10, 4, 9),
+      endDate: new Date(2026, 10, 4, 11)
+    });
+    expect(app.pendingSchedule).toBeNull();
+    expect(app.projects.every(project => project.jobs.every(job => !job.schedules.length))).toBeTrue();
+  });
+
+  it('should reset workers when changing foreman and schedule only selected workers', () => {
+    const fixture = TestBed.createComponent(AppComponent);
+    fixture.detectChanges();
+    const app = fixture.componentInstance;
+    app.openScheduleConfirmation(app.projects[0], app.crews[0].foreman, {
+      startDate: new Date(2026, 10, 4, 9),
+      endDate: new Date(2026, 10, 4, 11)
+    });
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+    compiled.querySelector<HTMLInputElement>('.other-worker-search')!.dispatchEvent(new Event('focus'));
+    fixture.detectChanges();
+    const extra = compiled.querySelector<HTMLButtonElement>('.other-worker-option[data-worker-id="10"]')!;
+    extra.click();
+    const select = compiled.querySelector<HTMLSelectElement>('.schedule-dialog-foreman')!;
+    expect(select.options.length).toBe(app.crews.length);
+    expect(Array.from(select.options).every(option => option.value !== '')).toBeTrue();
+    select.value = '6';
+    select.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(app.pendingSchedule?.foreman.id).toBe(6);
+    expect(app.pendingSchedule?.selectedWorkerIds).toEqual(new Set([7, 8]));
+    expect(app.pendingSchedule?.addedWorkerIds.size).toBe(0);
+    expect(compiled.querySelector('.selected-other-worker')).toBeNull();
+    compiled.querySelector<HTMLButtonElement>('[data-worker-id="8"]')!.click();
+    app.confirmSchedule();
+    const schedules = getLatestJobForProject(app.projects[0])!.schedules;
+    expect(schedules.map(schedule => schedule.employee.id)).toEqual([6, 7]);
+    expect(new Set(schedules.map(schedule => schedule.id)).size).toBe(2);
+    expect(schedules.every(schedule => schedule.startDate.getHours() === 9 &&
+      schedule.endDate.getHours() === 11)).toBeTrue();
+  });
+
+  it('should schedule the foreman with no workers selected, including an empty crew', () => {
+    const fixture = TestBed.createComponent(AppComponent);
+    fixture.detectChanges();
+    const app = fixture.componentInstance;
+    const timeRange = { startDate: new Date(2026, 10, 4, 9), endDate: new Date(2026, 10, 4, 11) };
+    app.openScheduleConfirmation(app.projects[0], app.crews[0].foreman, timeRange);
+    fixture.detectChanges();
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('[data-worker-id="2"]')!.click();
+    expect(app.pendingSchedule?.selectedWorkerIds.size).toBe(0);
+    expect(app.isPendingScheduleValid).toBeTrue();
+    app.confirmSchedule();
+    app.openScheduleConfirmation(app.projects[0], app.crews[1].foreman, timeRange);
+    expect(app.pendingSchedule?.selectedWorkerIds.size).toBe(0);
+    app.confirmSchedule();
+    expect(getLatestJobForProject(app.projects[0])!.schedules.map(schedule => schedule.employee.id))
+      .toEqual([1, 3]);
+  });
+
+  it('should search other crews and keep selected workers visible when the dropdown closes', () => {
+    const fixture = TestBed.createComponent(AppComponent);
+    fixture.detectChanges();
+    const app = fixture.componentInstance;
+    app.openScheduleConfirmation(app.projects[0], app.crews[0].foreman, {
+      startDate: new Date(2026, 10, 4, 9),
+      endDate: new Date(2026, 10, 4, 11)
+    });
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+    const search = compiled.querySelector<HTMLInputElement>('.other-worker-search')!;
+    expect(compiled.querySelector('.other-worker-dropdown')).toBeNull();
+    expect(compiled.querySelector('.other-worker-toggle')).toBeNull();
+    expect(compiled.querySelector('fieldset')).toBeNull();
+    const controls = Array.from(compiled.querySelectorAll('input, select'));
+    expect(controls.indexOf(compiled.querySelector('.schedule-dialog-foreman')!))
+      .toBeGreaterThan(controls.indexOf(compiled.querySelectorAll('input[type="datetime-local"]')[1]));
+    const crewWorker = compiled.querySelector<HTMLButtonElement>('.schedule-worker-option')!;
+    expect(crewWorker.getAttribute('aria-pressed')).toBe('true');
+    expect(crewWorker.classList.contains('worker-selected')).toBeTrue();
+    expect(crewWorker.querySelector('strong')?.textContent).toBe('Alice');
+    expect(crewWorker.querySelector('.worker-crew-name')?.textContent).toBe("Bob's Crew");
+    expect(getComputedStyle(crewWorker).backgroundColor).toBe('rgb(217, 239, 223)');
+    crewWorker.click();
+    fixture.detectChanges();
+    expect(getComputedStyle(crewWorker).backgroundColor).toBe('rgb(230, 233, 237)');
+    crewWorker.click();
+    fixture.detectChanges();
+    search.dispatchEvent(new Event('focus'));
+    fixture.detectChanges();
+    search.value = ' eth ';
+    search.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    const options = compiled.querySelectorAll<HTMLElement>('.other-worker-option');
+    expect(options.length).toBe(1);
+    expect(options[0].querySelector('strong')?.textContent).toBe('Ethan');
+    expect(options[0].querySelector('.worker-crew-name')?.textContent).toBe("David's Crew");
+    options[0].click();
+    fixture.detectChanges();
+    expect(compiled.querySelector('.selected-other-worker')?.getAttribute('aria-pressed')).toBe('true');
+    search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(compiled.querySelector('.other-worker-dropdown')).toBeNull();
+    expect(compiled.querySelector('.selected-other-worker strong')?.textContent).toBe('Ethan');
+    expect(getComputedStyle(compiled.querySelector('.selected-other-worker')!).backgroundColor)
+      .toBe('rgb(217, 239, 223)');
+    const added = compiled.querySelector<HTMLButtonElement>('.selected-other-worker')!;
+    expect(added.querySelector('.worker-crew-name')?.textContent).toBe("David's Crew");
+    expect(getComputedStyle(added).width).not.toBe(getComputedStyle(added.parentElement!).width);
+    expect(getComputedStyle(added).backgroundColor).toBe(getComputedStyle(crewWorker).backgroundColor);
+    expect(app.pendingSchedule?.selectedWorkerIds).toEqual(new Set([2, 10]));
+    compiled.querySelector<HTMLButtonElement>('.selected-other-worker')!.click();
+    fixture.detectChanges();
+    expect(app.pendingSchedule?.selectedWorkerIds).toEqual(new Set([2]));
+    const addedWorker = compiled.querySelector<HTMLButtonElement>('.selected-other-worker')!;
+    expect(addedWorker.getAttribute('aria-pressed')).toBe('false');
+    expect(addedWorker.classList.contains('worker-selected')).toBeFalse();
+    expect(getComputedStyle(addedWorker).backgroundColor).toBe('rgb(230, 233, 237)');
+    addedWorker.click();
+    fixture.detectChanges();
+    expect(app.pendingSchedule?.selectedWorkerIds).toEqual(new Set([2, 10]));
+    expect(compiled.querySelector('.selected-other-worker')?.getAttribute('aria-pressed')).toBe('true');
+    search.dispatchEvent(new Event('focus'));
+    fixture.detectChanges();
+    const currentSearch = compiled.querySelector<HTMLInputElement>('.other-worker-search')!;
+    currentSearch.value = "maria's";
+    currentSearch.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(compiled.querySelectorAll('.other-worker-option').length).toBe(2);
+    currentSearch.value = 'nonexistent worker';
+    currentSearch.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(compiled.querySelector('.other-worker-results')?.textContent).toContain('No matching workers.');
+    currentSearch.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(compiled.querySelector('.other-worker-dropdown')).toBeNull();
+  });
+
+  it('should not create any schedules for invalid dates or a cancelled confirmation', () => {
+    const fixture = TestBed.createComponent(AppComponent);
+    fixture.detectChanges();
+    const app = fixture.componentInstance;
+    app.openScheduleConfirmation(app.projects[0], app.crews[2].foreman, {
+      startDate: new Date(2026, 10, 4, 9),
+      endDate: new Date(2026, 10, 4, 11)
+    });
+    app.pendingSchedule!.endDate = app.pendingSchedule!.startDate;
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+    expect(compiled.querySelector<HTMLButtonElement>('.schedule-dialog-confirm')!.disabled).toBeTrue();
+    app.confirmSchedule();
+    expect(getLatestJobForProject(app.projects[0])!.schedules).toEqual([]);
+    app.pendingSchedule!.endDate = '2026-11-04T11:00';
+    app.cancelSchedule();
+    expect(app.pendingSchedule).toBeNull();
+    expect(getLatestJobForProject(app.projects[0])!.schedules).toEqual([]);
+  });
 
   it('should retain the original project dates when pasted to another person', () => {
     const originalStart = new Date(2026, 10, 4, 9, 15);
@@ -211,6 +372,7 @@ describe('AppComponent', () => {
     const startDate = new Date(2026, 10, 4, 9, 15);
     const endDate = new Date(2026, 10, 4, 11, 45);
     app.openScheduleConfirmation(project, app.employees[0], { startDate, endDate });
+    app.pendingSchedule!.selectedWorkerIds.clear();
     app.confirmSchedule();
 
     const host = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('.b-scheduler');
@@ -283,6 +445,7 @@ describe('AppComponent', () => {
     expect(scheduler.resourceStore.count).toBe(rowCount);
 
     app.openScheduleConfirmation(project, app.employees[0], { startDate, endDate });
+    app.pendingSchedule!.selectedWorkerIds.clear();
     app.confirmSchedule();
     await engine.commitAsync();
     expect(new Set(job.schedules.map(schedule => schedule.id)).size).toBe(3);

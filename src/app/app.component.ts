@@ -71,7 +71,11 @@ interface SchedulePasteEvent extends ScheduleClipboardEvent {
 interface PendingSchedule {
   projectId: number;
   projectName: string;
-  employee: Employee;
+  foreman: Foreman;
+  selectedWorkerIds: Set<number>;
+  addedWorkerIds: Set<number>;
+  workerSearchQuery: string;
+  workerDropdownOpen: boolean;
   startDate: string;
   endDate: string;
 }
@@ -146,7 +150,7 @@ export class AppComponent implements AfterViewInit, OnDestroy {
   @ViewChild('schedulerHost', { static: true })
   private schedulerHost!: ElementRef<HTMLDivElement>;
 
-  private readonly crews: Crew[] = [
+  readonly crews: Crew[] = [
     {
       id: 'north-crew',
       foreman: { id: 1, name: 'Bob' },
@@ -339,6 +343,8 @@ export class AppComponent implements AfterViewInit, OnDestroy {
       constrain: false,
       listeners: {
         drag: ({ context }: ProjectDragEvent) => {
+          const resource = this.scheduler?.resolveResourceRecord(context.target);
+          context.valid = Boolean(resource && this.crews.some(crew => crew.foreman.id === resource.id));
           if (this.scheduler) {
             this.draggedProjectTimeRange = getProjectTimeRangeFromPreview(
               this.scheduler.getDateFromXY.bind(this.scheduler),
@@ -352,16 +358,16 @@ export class AppComponent implements AfterViewInit, OnDestroy {
           const projectId = Number(context.element.dataset['projectId']);
           const project = this.projects.find(item => item.id === projectId);
           const resource = this.scheduler?.resolveResourceRecord(context.target);
-          const employee = resource && this.employees.find(item => item.id === resource.id);
+          const crew = resource && this.crews.find(item => item.foreman.id === resource.id);
           const timeRange = this.draggedProjectTimeRange;
 
           this.draggedProjectTimeRange = null;
 
-          if (!context.valid || !project || !employee || !timeRange) {
+          if (!context.valid || !project || !crew || !timeRange) {
             return;
           }
 
-          this.openScheduleConfirmation(project, employee, timeRange);
+          this.openScheduleConfirmation(project, crew.foreman, timeRange);
         }
       }
     });
@@ -381,16 +387,94 @@ export class AppComponent implements AfterViewInit, OnDestroy {
 
   openScheduleConfirmation(
     project: Project,
-    employee: Employee,
+    foreman: Foreman,
     timeRange: ProjectTimeRange
   ): void {
+    const crew = this.crews.find(item => item.foreman.id === foreman.id);
+    if (!crew) {
+      Toast.show('Projects can only be dropped onto foreman rows.');
+      return;
+    }
     this.pendingSchedule = {
       projectId: project.id,
       projectName: project.name,
-      employee,
+      foreman: crew.foreman,
+      selectedWorkerIds: new Set(crew.workers.map(worker => worker.id)),
+      addedWorkerIds: new Set(),
+      workerSearchQuery: '',
+      workerDropdownOpen: false,
       startDate: toDateTimeLocal(timeRange.startDate),
       endDate: toDateTimeLocal(timeRange.endDate)
     };
+  }
+
+  changeScheduleForeman(event: Event): void {
+    const crew = this.crews.find(item =>
+      item.foreman.id === Number((event.target as HTMLSelectElement).value)
+    );
+    if (!crew || !this.pendingSchedule) {
+      throw new Error('A valid foreman is required to schedule a project');
+    }
+    this.pendingSchedule.foreman = crew.foreman;
+    this.pendingSchedule.workerSearchQuery = '';
+    this.pendingSchedule.workerDropdownOpen = false;
+    this.pendingSchedule.selectedWorkerIds = new Set(crew.workers.map(worker => worker.id));
+    this.pendingSchedule.addedWorkerIds.clear();
+  }
+
+  get scheduleCrew(): Crew | undefined {
+    return this.crews.find(crew => crew.foreman.id === this.pendingSchedule?.foreman.id);
+  }
+
+  get otherWorkerOptions(): { worker: Worker; crewName: string }[] {
+    const query = this.pendingSchedule?.workerSearchQuery.trim().toLocaleLowerCase() ?? '';
+    return this.crews
+      .filter(crew => crew.foreman.id !== this.pendingSchedule?.foreman.id)
+      .flatMap(crew => crew.workers.map(worker => ({
+        worker,
+        crewName: `${crew.foreman.name}'s Crew`
+      })))
+      .filter(option => `${option.worker.name} ${option.crewName}`.toLocaleLowerCase().includes(query));
+  }
+
+  get addedOtherWorkers(): { worker: Worker; crewName: string }[] {
+    return this.crews
+      .filter(crew => crew.foreman.id !== this.pendingSchedule?.foreman.id)
+      .flatMap(crew => crew.workers
+        .filter(worker => this.pendingSchedule?.addedWorkerIds.has(worker.id))
+        .map(worker => ({ worker, crewName: `${crew.foreman.name}'s Crew` })));
+  }
+
+  trackWorkerOption(index: number, option: { worker: Worker }): number {
+    return option.worker.id;
+  }
+
+  updateWorkerSearch(event: Event): void {
+    if (this.pendingSchedule) {
+      this.pendingSchedule.workerSearchQuery = (event.target as HTMLInputElement).value;
+      this.pendingSchedule.workerDropdownOpen = true;
+    }
+  }
+
+  closeWorkerDropdownOnFocusOut(event: FocusEvent): void {
+    if (this.pendingSchedule && event.currentTarget instanceof HTMLElement &&
+        !(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) {
+      this.pendingSchedule.workerDropdownOpen = false;
+    }
+  }
+
+  toggleScheduleWorker(worker: Worker): void {
+    if (!this.pendingSchedule) {
+      throw new Error('No schedule is being confirmed');
+    }
+    if (!this.pendingSchedule.selectedWorkerIds.has(worker.id)) {
+      this.pendingSchedule.selectedWorkerIds.add(worker.id);
+      if (!this.scheduleCrew?.workers.some(item => item.id === worker.id)) {
+        this.pendingSchedule.addedWorkerIds.add(worker.id);
+      }
+    } else {
+      this.pendingSchedule.selectedWorkerIds.delete(worker.id);
+    }
   }
 
   updateScheduleDate(event: Event, field: 'startDate' | 'endDate'): void {
@@ -406,9 +490,9 @@ export class AppComponent implements AfterViewInit, OnDestroy {
     }
 
     const project = this.projects.find(item => item.id === pending.projectId);
-    const employee = this.employees.find(item => item.id === pending.employee.id);
-    if (!project || !employee) {
-      throw new Error('The project or employee for this schedule no longer exists');
+    const crew = this.crews.find(item => item.foreman.id === pending.foreman.id);
+    if (!project || !crew) {
+      throw new Error('The project or foreman for this schedule no longer exists');
     }
 
     const job = getLatestJobForProject(project);
@@ -416,22 +500,30 @@ export class AppComponent implements AfterViewInit, OnDestroy {
       throw new Error(`Project ${project.id} has no job to schedule`);
     }
 
-    const schedule: Schedule = {
-      id: this.nextScheduleId,
+    const workers = this.crews.flatMap(item => item.workers);
+    const selectedWorkers = [...pending.selectedWorkerIds].map(id => {
+      const worker = workers.find(item => item.id === id);
+      if (!worker) {
+        throw new Error(`Selected worker ${id} no longer exists`);
+      }
+      return worker;
+    });
+    const schedules: Schedule[] = [crew.foreman, ...selectedWorkers].map((employee, index) => ({
+      id: this.nextScheduleId + index,
       employee,
       startDate: new Date(pending.startDate),
       endDate: new Date(pending.endDate)
-    };
+    }));
 
-    this.scheduler.eventStore.add({
+    this.scheduler.eventStore.add(schedules.map(schedule => ({
       id: schedule.id,
       name: project.name,
       startDate: schedule.startDate,
       endDate: schedule.endDate,
       resourceId: schedule.employee.id
-    });
-    job.schedules.push(schedule);
-    this.nextScheduleId++;
+    })));
+    job.schedules.push(...schedules);
+    this.nextScheduleId += schedules.length;
     this.pendingSchedule = null;
   }
 

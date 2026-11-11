@@ -12,7 +12,7 @@
       </div>
     </div>
     <p class="project-list-note">
-      Drag a project onto an employee row to schedule it.
+      Drag a project onto a foreman row to schedule the foreman and selected workers.
     </p>
   </aside>
 
@@ -31,7 +31,6 @@
     <section class="schedule-dialog" role="dialog" aria-modal="true" aria-labelledby="schedule-dialog-title">
       <h2 id="schedule-dialog-title">Confirm schedule</h2>
       <p class="schedule-dialog-project">{{ pendingSchedule.projectName }}</p>
-      <p class="schedule-dialog-employee">Employee: {{ pendingSchedule.employee.name }}</p>
       <form (submit)="$event.preventDefault(); confirmSchedule()">
         <label>
           Start
@@ -50,6 +49,60 @@
         <p *ngIf="!isPendingScheduleValid" class="schedule-dialog-error">
           Enter a valid end date and time after the start.
         </p>
+        <label>
+          Foreman
+          <select
+            class="schedule-dialog-foreman"
+            [value]="pendingSchedule.foreman.id"
+            (change)="changeScheduleForeman($event)">
+            <option *ngFor="let crew of crews" [value]="crew.foreman.id">{{ crew.foreman.name }}</option>
+          </select>
+        </label>
+        <section class="schedule-workers" aria-label="Workers (optional)">
+          <div class="other-worker-picker" (focusout)="closeWorkerDropdownOnFocusOut($event)"
+            (keydown.escape)="pendingSchedule.workerDropdownOpen = false; $event.preventDefault(); $event.stopPropagation()">
+            <label>
+              Workers (optional)
+              <input type="search" class="other-worker-search" placeholder="Search workers from other crews"
+                [attr.aria-expanded]="pendingSchedule.workerDropdownOpen"
+                aria-controls="other-worker-dropdown"
+                [value]="pendingSchedule.workerSearchQuery"
+                (focus)="pendingSchedule.workerDropdownOpen = true"
+                (input)="updateWorkerSearch($event)">
+            </label>
+            <div *ngIf="pendingSchedule.workerDropdownOpen" id="other-worker-dropdown" class="other-worker-dropdown">
+              <div class="other-worker-results">
+                <button *ngFor="let option of otherWorkerOptions; trackBy: trackWorkerOption" type="button" class="other-worker-option"
+                  [attr.data-worker-id]="option.worker.id"
+                  [attr.aria-pressed]="pendingSchedule.selectedWorkerIds.has(option.worker.id)"
+                  [class.worker-selected]="pendingSchedule.selectedWorkerIds.has(option.worker.id)"
+                  (click)="toggleScheduleWorker(option.worker); pendingSchedule.workerDropdownOpen = false; pendingSchedule.workerSearchQuery = ''">
+                  <strong>{{ option.worker.name }}</strong>
+                  <span class="worker-crew-name">{{ option.crewName }}</span>
+                </button>
+                <p *ngIf="otherWorkerOptions.length === 0" class="schedule-workers-empty">No matching workers.</p>
+              </div>
+            </div>
+          </div>
+          <div class="schedule-worker-list">
+            <button *ngFor="let worker of scheduleCrew?.workers" type="button" class="schedule-worker-option"
+              [attr.data-worker-id]="worker.id"
+              [attr.aria-pressed]="pendingSchedule.selectedWorkerIds.has(worker.id)"
+              [class.worker-selected]="pendingSchedule.selectedWorkerIds.has(worker.id)"
+              (click)="toggleScheduleWorker(worker)">
+              <strong>{{ worker.name }}</strong>
+              <span class="worker-crew-name">{{ pendingSchedule.foreman.name }}'s Crew</span>
+            </button>
+            <button *ngFor="let option of addedOtherWorkers; trackBy: trackWorkerOption" type="button" class="selected-other-worker"
+              [attr.data-worker-id]="option.worker.id"
+              [attr.aria-pressed]="pendingSchedule.selectedWorkerIds.has(option.worker.id)"
+              [class.worker-selected]="pendingSchedule.selectedWorkerIds.has(option.worker.id)"
+              (click)="toggleScheduleWorker(option.worker)">
+              <strong>{{ option.worker.name }}</strong>
+              <span class="worker-crew-name">{{ option.crewName }}</span>
+            </button>
+          </div>
+        </section>
         <footer class="schedule-dialog-actions">
           <button type="button" class="schedule-dialog-cancel" (click)="cancelSchedule()">Cancel</button>
           <button type="submit" class="schedule-dialog-confirm" [disabled]="!isPendingScheduleValid">
