@@ -89,10 +89,6 @@
 	background: #fff;
 }
 
-.scheduler-header {
-	justify-content: space-between;
-}
-
 .reset-zoom {
 	padding: 6px 12px;
 	border: 1px solid #d9e0e7;
@@ -276,13 +272,7 @@
 	max-width: 100%;
 	justify-content: space-between;
 	gap: 12px;
-	background: #e6e9ed;
 	border-color: #d1d6dc;
-}
-
-.schedule-worker-list > button[aria-pressed="true"] {
-	background: #d9efdf;
-	border-color: #8fc9a2;
 }
 
 .schedule-workers button:focus-visible {

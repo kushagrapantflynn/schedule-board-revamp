@@ -38,6 +38,11 @@ interface Crew {
   workers: Worker[];
 }
 
+interface WorkerOption {
+  worker: Worker;
+  crewName: string;
+}
+
 interface Resource {
   id: number | string;
   name: string;
@@ -192,8 +197,7 @@ export class AppComponent implements AfterViewInit, OnDestroy {
     {
       id: 'south-crew',
       foreman: { id: 3, name: 'John' },
-      workers: [
-      ]
+      workers: []
     },
     {
       id: 'crew-3',
@@ -495,23 +499,23 @@ export class AppComponent implements AfterViewInit, OnDestroy {
     return this.crews.find(crew => crew.foreman.id === this.pendingSchedule?.foreman.id);
   }
 
-  get otherWorkerOptions(): { worker: Worker; crewName: string }[] {
-    const query = this.pendingSchedule?.workerSearchQuery.trim().toLocaleLowerCase() ?? '';
+  private get otherCrewWorkers(): WorkerOption[] {
     return this.crews
       .filter(crew => crew.foreman.id !== this.pendingSchedule?.foreman.id)
       .flatMap(crew => crew.workers.map(worker => ({
         worker,
         crewName: `${crew.foreman.name}'s Crew`
-      })))
-      .filter(option => `${option.worker.name} ${option.crewName}`.toLocaleLowerCase().includes(query));
+      })));
   }
 
-  get addedOtherWorkers(): { worker: Worker; crewName: string }[] {
-    return this.crews
-      .filter(crew => crew.foreman.id !== this.pendingSchedule?.foreman.id)
-      .flatMap(crew => crew.workers
-        .filter(worker => this.pendingSchedule?.addedWorkerIds.has(worker.id))
-        .map(worker => ({ worker, crewName: `${crew.foreman.name}'s Crew` })));
+  get otherWorkerOptions(): WorkerOption[] {
+    const query = this.pendingSchedule?.workerSearchQuery.trim().toLocaleLowerCase() ?? '';
+    return this.otherCrewWorkers.filter(option =>
+      `${option.worker.name} ${option.crewName}`.toLocaleLowerCase().includes(query));
+  }
+
+  get addedOtherWorkers(): WorkerOption[] {
+    return this.otherCrewWorkers.filter(option => this.pendingSchedule?.addedWorkerIds.has(option.worker.id));
   }
 
   trackWorkerOption(index: number, option: { worker: Worker }): number {
@@ -639,15 +643,14 @@ export class AppComponent implements AfterViewInit, OnDestroy {
       if (isCut && !existing) {
         throw new Error(`Cut schedule ${source.id} no longer exists`);
       }
-      const schedule: Schedule = existing ?? {
-        id: this.nextScheduleId++,
+      const values = {
         employee,
         startDate: new Date(event.startDate),
         endDate: new Date(event.endDate)
       };
-      schedule.employee = employee;
-      schedule.startDate = new Date(event.startDate);
-      schedule.endDate = new Date(event.endDate);
+      const schedule: Schedule = existing
+        ? Object.assign(existing, values)
+        : { id: this.nextScheduleId++, ...values };
       event.set({ id: schedule.id, name: owner.project.name });
       if (!existing) {
         owner.job.schedules.push(schedule);
@@ -726,7 +729,7 @@ export class AppComponent implements AfterViewInit, OnDestroy {
     }
   }
 
-  private getCurrentWeek(): { startDate: Date; endDate: Date } {
+  private getCurrentWeek(): ProjectTimeRange {
     const startDate = new Date();
     startDate.setHours(0, 0, 0, 0);
     startDate.setDate(startDate.getDate() - startDate.getDay());
