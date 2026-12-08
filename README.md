@@ -10,6 +10,8 @@ The application is client-rendered and bootstraps the schedule board directly, w
 
 Use **Reset zoom** in the Scheduler header to restore the current week's seven-day view (Sunday through Saturday).
 
+Use **Hide crew members** in the Scheduler header to collapse all crew groups and hide worker rows while keeping foreman rows visible. Select **Show crew members** to expand the groups again.
+
 Projects contain jobs; each job references a crew and contains schedules. A crew contains one foreman and its workers, both represented as employees. Each schedule references an employee and has start and end dates. The foreman's row is labeled with their name followed by "'s Crew" (for example, "Bob's Crew"), with only workers nested underneath.
 
 Projects can only be dropped onto foreman rows. The confirmation dialog shows dates first, followed by the required foreman selection and worker search. All workers in the dropped foreman's crew are initially selected. Search by worker or crew name to add workers from other crews; results show a bold worker name on the left and a muted crew name on the right. Added workers appear as compact toggle buttons below the search, alongside the foreman's workers. All worker buttons show the worker's name and crew. Selected buttons are green; deselected buttons are gray and can be selected again. Changing foremen resets all workers to only the new foreman's crew. Confirming creates one schedule for the foreman and each selected worker on their respective rows, all attached to the project's highest-ID job. Selecting no workers still schedules the foreman.

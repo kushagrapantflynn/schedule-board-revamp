@@ -276,6 +276,8 @@ export class AppComponent implements AfterViewInit, OnDestroy {
   private copiedSchedules = new Map<number | string, { project: Project; job: Job }>();
   pendingSchedule: PendingSchedule | null = null;
   coverageWarnings: CoverageWarning[] = [];
+  crewMembersHidden = false;
+  crewTogglePending = false;
   private uncoveredRanges = new Map<number | string, ProjectTimeRange[]>();
   private coverageUpdateQueued = false;
   private destroyed = false;
@@ -285,6 +287,24 @@ export class AppComponent implements AfterViewInit, OnDestroy {
   };
 
   constructor(@Inject(PLATFORM_ID) private readonly platformId: object) {}
+
+  async toggleCrewMembers(): Promise<void> {
+    if (!this.scheduler || this.crewTogglePending) {
+      return;
+    }
+
+    this.crewTogglePending = true;
+    try {
+      if (this.crewMembersHidden) {
+        await this.scheduler.expandAll();
+      } else {
+        await this.scheduler.collapseAll();
+      }
+      this.crewMembersHidden = !this.crewMembersHidden;
+    } finally {
+      this.crewTogglePending = false;
+    }
+  }
 
   ngAfterViewInit(): void {
     if (!isPlatformBrowser(this.platformId)) {

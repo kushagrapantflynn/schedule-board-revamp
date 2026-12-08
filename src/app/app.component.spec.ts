@@ -257,6 +257,29 @@ describe('AppComponent', () => {
     expect(compiled.querySelector('.scheduler-host .b-scheduler')).not.toBeNull();
   });
 
+  it('should hide and show all crew members while keeping foreman rows visible', async () => {
+    const fixture = TestBed.createComponent(AppComponent);
+    fixture.detectChanges();
+    const app = fixture.componentInstance;
+    const compiled = fixture.nativeElement as HTMLElement;
+    const toggle = compiled.querySelector<HTMLButtonElement>('.crew-toggle')!;
+
+    expect(toggle.textContent?.trim()).toBe('Hide crew members');
+    await app.toggleCrewMembers();
+    fixture.detectChanges();
+
+    expect(app.crewMembersHidden).toBeTrue();
+    expect(toggle.textContent?.trim()).toBe('Show crew members');
+    expect(compiled.querySelector('[data-id="1"]')).not.toBeNull();
+    expect(compiled.querySelector('[data-id="2"]')).toBeNull();
+
+    await app.toggleCrewMembers();
+    fixture.detectChanges();
+
+    expect(app.crewMembersHidden).toBeFalse();
+    expect(compiled.querySelector('[data-id="2"]')).not.toBeNull();
+  });
+
   it('should render schedulable foreman crew rows with only workers underneath', () => {
     const fixture = TestBed.createComponent(AppComponent);
     fixture.detectChanges();

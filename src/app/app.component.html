@@ -20,9 +20,17 @@
     <!-- Analogous to our schedule-board-content-area container -->
     <header class="panel-header scheduler-header">
       <h1>Scheduler</h1>
-      <button type="button" class="reset-zoom" (click)="resetZoom()" title="Show the seven days of this week">
-        Reset zoom
-      </button>
+      <div class="scheduler-controls">
+        <button type="button" class="crew-toggle" (click)="toggleCrewMembers()"
+          [disabled]="crewTogglePending"
+          [attr.aria-pressed]="crewMembersHidden"
+          [title]="crewMembersHidden ? 'Show all crew members' : 'Hide all crew members'">
+          {{ crewMembersHidden ? 'Show crew members' : 'Hide crew members' }}
+        </button>
+        <button type="button" class="reset-zoom" (click)="resetZoom()" title="Show the seven days of this week">
+          Reset zoom
+        </button>
+      </div>
     </header>
     <aside *ngIf="coverageWarnings.length" class="coverage-warning" role="alert" aria-label="Foreman coverage warning">
       <strong>&#9888;&#65039; Workers scheduled without foreman coverage</strong>

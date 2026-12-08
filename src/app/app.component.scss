@@ -100,11 +100,29 @@
 	cursor: pointer;
 }
 
-.reset-zoom:hover {
+.scheduler-controls {
+	display: flex;
+	gap: 8px;
+}
+
+.crew-toggle {
+	padding: 6px 12px;
+	border: 1px solid #d9e0e7;
+	border-radius: 4px;
+	background: #fff;
+	color: #303943;
+	font: inherit;
+	font-size: 13px;
+	cursor: pointer;
+}
+
+.reset-zoom:hover,
+.crew-toggle:hover {
 	background: #f7f8fa;
 }
 
-.reset-zoom:focus-visible {
+.reset-zoom:focus-visible,
+.crew-toggle:focus-visible {
 	outline: 2px solid #e07a42;
 	outline-offset: 2px;
 }
