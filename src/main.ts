@@ -1,6 +1,6 @@
 import { bootstrapApplication } from '@angular/platform-browser';
 import { appConfig } from './app/app.config';
-import { AppComponent } from './app/app.component';
+import { ScheduleBoardShellComponent } from './app/schedule-board-shell.component';
 
-bootstrapApplication(AppComponent, appConfig)
+bootstrapApplication(ScheduleBoardShellComponent, appConfig)
   .catch((err) => console.error(err));

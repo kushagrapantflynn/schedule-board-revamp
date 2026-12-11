@@ -1,0 +1,140 @@
+<main class="board" (keydown.escape)="menu = null; draft = null; pasteDraft = null">
+  <aside class="projects">
+    <h1>Projects</h1>
+    <p>Mock v2 POC / branch {{ branchCode }}</p>
+    <p *ngIf="kiosk" role="status">Kiosk: read-only</p>
+    <button *ngFor="let project of projects" class="project"
+      type="button" [draggable]="!kiosk" [disabled]="kiosk"
+      (dragstart)="startProjectDrag($event, project.id)"
+      (click)="createDraft(project.id)">
+      {{ project.name }}
+    </button>
+    <p>Drag a project onto a primary foreman row, or select a project to create.</p>
+    <p><span class="swatch crew"></span> Crew assignment</p>
+    <p><span class="swatch worker"></span> Worker schedule</p>
+    <p>Right-click an item to edit, copy, or delete. Right-click a row to paste.</p>
+    <a href="?UseLegacyScheduleBoard=true">Return to legacy board</a>
+    <button *ngIf="!kiosk" type="button" (click)="resetSamples()">Reset sample data</button>
+    <ng-container *ngIf="error && !kiosk">
+      <button type="button" (click)="recoveryRequested = true">Recover POC storage</button>
+      <section *ngIf="recoveryRequested" aria-label="Confirm storage recovery">
+        <p>Clear ALL synthetic POC assignments across demo branches? Legacy data is not affected.</p>
+        <button type="button" (click)="clearPocStorage()">Confirm clear ALL POC data</button>
+        <button type="button" (click)="recoveryRequested = false">Keep data</button>
+      </section>
+    </ng-container>
+  </aside>
+  <section class="schedule">
+    <header>
+      <h1>Schedule board POC</h1>
+      <nav aria-label="Schedule controls">
+        <button type="button" (click)="changeWeek(-1)">Previous week</button>
+        <button type="button" (click)="changeWeek(1)">Next week</button>
+        <button type="button" (click)="toggleMembers()" [disabled]="busy"
+          [attr.aria-pressed]="hidden">{{ hidden ? 'Show crew members' : 'Hide crew members' }}</button>
+      </nav>
+    </header>
+    <p *ngIf="error" class="error" role="alert">{{ error }}</p>
+    <p *ngIf="clipboard && !kiosk" class="status" role="status">
+      {{ clipboard.workerId ? 'Worker' : 'Crew assignment' }} copied. Right-click a destination row to paste.
+    </p>
+    <div #host class="host" (dragover)="$event.preventDefault()" (drop)="dropProject($event)"></div>
+  </section>
+
+  <div *ngIf="menu" class="menu-backdrop" (click)="menu = null" (contextmenu)="$event.preventDefault(); menu = null"></div>
+  <section *ngIf="menu" class="context-menu" aria-label="Schedule actions"
+    [style.left.px]="menu.x" [style.top.px]="menu.y">
+    <ng-container *ngIf="menu.item as item">
+      <button type="button" (click)="edit(item)">Edit details</button>
+      <button type="button" (click)="copy(item)">Copy {{ item.workerId ? 'worker' : 'assignment' }}</button>
+      <button type="button" (click)="deleteItem(item)">Delete {{ item.workerId ? 'worker' : 'assignment' }}</button>
+    </ng-container>
+    <button *ngIf="!menu.item" type="button" [disabled]="!clipboard" (click)="paste(menu.row)">Paste</button>
+    <button type="button" (click)="menu = null">Cancel</button>
+  </section>
+
+  <div *ngIf="draft as form" class="backdrop">
+    <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="assignment-title">
+      <h2 id="assignment-title">{{ form.id ? 'Edit assignment' : 'Create assignment' }}</h2>
+      <p *ngIf="error" class="error" role="alert">{{ error }}</p>
+      <form (ngSubmit)="save()" #assignmentForm="ngForm">
+        <label>Project
+          <select name="projectId" [(ngModel)]="form.projectId" required>
+            <option *ngFor="let project of projects" [ngValue]="project.id">{{ project.name }}</option>
+          </select>
+        </label>
+        <label>Primary crew
+          <select name="crewId" [(ngModel)]="form.crewId" (ngModelChange)="changeCreationCrew()" required>
+            <option *ngFor="let crew of crews" [value]="crew.id">{{ crew.name }}</option>
+          </select>
+        </label>
+        <div class="times">
+          <label>Crew start <input type="datetime-local" name="startTime" [(ngModel)]="form.startTime" required></label>
+          <label>Crew end <input type="datetime-local" name="endTime" [(ngModel)]="form.endTime" required></label>
+        </div>
+        <label>Assignment note <textarea name="note" [(ngModel)]="form.note"></textarea></label>
+        <h3>Workers</h3>
+        <p>Blank worker boundaries use the crew time. Clear an override to restore inheritance.</p>
+        <label>Search employees or crews
+          <input type="search" name="workerSearch" [(ngModel)]="workerSearch" placeholder="Search workers">
+        </label>
+        <div class="worker-search">
+          <button *ngFor="let employee of availableWorkers" type="button" (click)="addWorker(employee.id)">
+            Add {{ employee.name }}
+          </button>
+        </div>
+        <fieldset *ngFor="let worker of form.workers; let i = index">
+          <legend>{{ employeeName(worker.employeeId) }}</legend>
+          <label>Employee
+            <select [name]="'employee-' + i" [(ngModel)]="worker.employeeId">
+              <option *ngFor="let employee of employees" [ngValue]="employee.id">{{ employee.name }}</option>
+            </select>
+          </label>
+          <div class="times">
+            <label>Start override
+              <input type="datetime-local" [name]="'start-' + i" [(ngModel)]="worker.startTime">
+              <button type="button" (click)="worker.startTime = ''">Use crew start</button>
+            </label>
+            <label>End override
+              <input type="datetime-local" [name]="'end-' + i" [(ngModel)]="worker.endTime">
+              <button type="button" (click)="worker.endTime = ''">Use crew end</button>
+            </label>
+          </div>
+          <label>Worker note <input [name]="'note-' + i" [(ngModel)]="worker.note"></label>
+          <button type="button" (click)="form.workers.splice(i, 1)">Remove worker</button>
+        </fieldset>
+        <footer>
+          <button type="button" (click)="draft = null">Cancel</button>
+          <button type="submit" [disabled]="assignmentForm.invalid || kiosk">Save assignment</button>
+        </footer>
+      </form>
+    </section>
+  </div>
+
+  <div *ngIf="pasteDraft as form" class="backdrop">
+    <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="paste-title">
+      <h2 id="paste-title">Paste worker</h2>
+      <p>Copies preserve their effective dates. Choose a destination assignment on the same project.</p>
+      <p *ngIf="error" class="error" role="alert">{{ error }}</p>
+      <form (ngSubmit)="confirmPaste()">
+        <label>Destination assignment
+          <select name="destination" [(ngModel)]="form.assignmentId" required>
+            <option value="" disabled>Choose an assignment</option>
+            <option *ngFor="let assignment of pasteTargets" [value]="assignment.id">
+              {{ assignmentLabel(assignment) }}
+            </option>
+          </select>
+        </label>
+        <label>Employee
+          <select name="pasteEmployee" [(ngModel)]="form.employeeId">
+            <option *ngFor="let employee of employees" [ngValue]="employee.id">{{ employee.name }}</option>
+          </select>
+        </label>
+        <footer>
+          <button type="button" (click)="pasteDraft = null">Cancel</button>
+          <button type="submit" [disabled]="!form.assignmentId || kiosk">Paste worker</button>
+        </footer>
+      </form>
+    </section>
+  </div>
+</main>

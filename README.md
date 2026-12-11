@@ -2,6 +2,49 @@
 
 This project uses Angular 16.2 and Bryntum Scheduler Pro 5.6.5.
 
+## New schedule board POC
+
+The existing board remains the default (`UseLegacyScheduleBoard=true`). Open
+`http://localhost:4200/?UseLegacyScheduleBoard=false` to opt into the new board.
+Append `&kiosk=true` for a read-only board. This URL flag is local POC configuration,
+not the production application's environment feature-flag integration.
+
+The new path uses a synchronous mock v2 service, not real HTTP endpoints.
+Only synthetic reference data and assignments are stored in a separate browser-storage
+namespace. Use **Reset sample data** to reset the selected demo branch. Legacy
+behavior and endpoints are not changed; there are no dual writes or migration.
+Invalid stored data produces a visible error; **Recover POC storage** offers an
+explicit confirmation to clear all synthetic POC branches without touching other storage.
+
+- Drag a project onto a primary foreman row, or click a project, to create an
+  assignment. Choose workers from any crew; no workers is also valid.
+- Right-click or double-click an item to edit its project, primary crew, dates,
+  workers, and notes. Blank worker boundaries inherit the assignment's corresponding
+  start/end. Clear a boundary with **Use crew start/end** to restore inheritance.
+- Moving an assignment shifts explicit worker overrides by the same amount.
+  Resizing preserves overrides and rejects any effective worker interval outside
+  the assignment. Changing primary crew preserves scheduled workers.
+- Dragging a worker vertically replaces its employee within its original assignment;
+  it does not transfer it to another assignment. Duplicate employees within an
+  assignment are rejected. Overlaps across assignments are permitted.
+- Crew assignments are dark blue and workers light blue, including projections on
+  repeated employee rows. Projections share underlying identity and are not extra
+  stored schedules.
+- Right-click to copy; right-click a primary foreman row to paste an assignment.
+  Worker paste explicitly selects a same-project destination assignment and employee.
+  Copies keep effective dates and receive new IDs; individual-worker copies store
+  explicit times. Cut/paste is not included.
+- Deleting an assignment soft-deletes it and all its worker displays. Deleting a
+  worker removes only that entry. Kiosk disables all mutation paths.
+- Hide/show crew members is bulk collapse/expand; individual expansion remains
+  available. It does not modify schedule data.
+
+The mock validates complete operations before persisting and returns canonical
+records. Dates are UTC ISO timestamps in storage and browser-local time in the UI;
+range queries return whole assignments overlapping `[startDate, endDate)`. Branch
+timezone policy, real v2 transport, shared-backend concurrency, production flags,
+dual writes, migration, Dogwood deployment, and PTO remain integration work.
+
 ## Development server
 
 Run `npm start` for a dev server. Navigate to `http://localhost:4200/`. The application will automatically reload if you change any of the source files.
