@@ -1,4 +1,4 @@
-<main class="board" (keydown.escape)="menu = null; draft = null; pasteDraft = null">
+<main class="board" (keydown.escape)="menu = null; draft = null; pasteDraft = null; storageInspectorOpen = false">
   <aside class="projects">
     <h1>Projects</h1>
     <p>Mock v2 POC / branch {{ branchCode }}</p>
@@ -15,6 +15,7 @@
     <p>Right-click an item to edit, copy, or delete. Right-click a row to paste.</p>
     <a href="?UseLegacyScheduleBoard=true">Return to legacy board</a>
     <button *ngIf="!kiosk" type="button" (click)="resetSamples()">Reset sample data</button>
+    <button *ngIf="storageInspectorEnabled" type="button" (click)="openStorageInspector()">View POC storage</button>
     <ng-container *ngIf="error && !kiosk">
       <button type="button" (click)="recoveryRequested = true">Recover POC storage</button>
       <section *ngIf="recoveryRequested" aria-label="Confirm storage recovery">
@@ -40,6 +41,19 @@
     </p>
     <div #host class="host" (dragover)="$event.preventDefault()" (drop)="dropProject($event)"></div>
   </section>
+
+  <div *ngIf="storageInspectorEnabled && storageInspectorOpen" class="backdrop">
+    <section class="dialog storage-inspector" role="dialog" aria-modal="true" aria-labelledby="storage-title">
+      <h2 id="storage-title">POC storage (development only)</h2>
+      <p>Read-only browser storage key: <code>{{ storageKey }}</code>. Includes all demo branches and deleted assignments.</p>
+      <p *ngIf="storageSnapshotError" class="error" role="alert">{{ storageSnapshotError }}</p>
+      <pre aria-label="POC storage contents">{{ storageSnapshot }}</pre>
+      <footer>
+        <button type="button" (click)="refreshStorageInspector()">Refresh</button>
+        <button type="button" (click)="storageInspectorOpen = false">Close</button>
+      </footer>
+    </section>
+  </div>
 
   <div *ngIf="menu" class="menu-backdrop" (click)="menu = null" (contextmenu)="$event.preventDefault(); menu = null"></div>
   <section *ngIf="menu" class="context-menu" aria-label="Schedule actions"

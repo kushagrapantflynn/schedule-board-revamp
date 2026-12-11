@@ -1,8 +1,8 @@
 import { TestBed } from '@angular/core/testing';
-import { BOARD_STORAGE, ScheduleBoardComponent } from './schedule-board.component';
+import { BOARD_STORAGE, STORAGE_INSPECTOR, ScheduleBoardComponent } from './schedule-board.component';
 import { ScheduleBoardShellComponent, useLegacyScheduleBoard } from './schedule-board-shell.component';
 import { AppComponent } from './app.component';
-import { crews, employees, projects } from './schedule-board-api';
+import { crews, employees, projects, STORAGE_KEY } from './schedule-board-api';
 
 class TestStorage implements Storage {
   private readonly values = new Map<string, string>();
@@ -18,7 +18,10 @@ describe('Schedule board POC', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [ScheduleBoardComponent, ScheduleBoardShellComponent],
-      providers: [{ provide: BOARD_STORAGE, useFactory: () => new TestStorage() }]
+      providers: [
+        { provide: BOARD_STORAGE, useFactory: () => new TestStorage() },
+        { provide: STORAGE_INSPECTOR, useValue: true }
+      ]
     }).compileComponents();
   });
 
@@ -183,6 +186,55 @@ describe('Schedule board POC', () => {
     expect(storage.getItem('unrelated')).toBe('preserve');
   });
 
+  it('displays and refreshes only the complete POC storage, including deleted entries', () => {
+    const fixture = TestBed.createComponent(ScheduleBoardComponent);
+    fixture.detectChanges();
+    const app = fixture.componentInstance;
+    const element = fixture.nativeElement as HTMLElement;
+    const storage = TestBed.inject(BOARD_STORAGE);
+    storage.setItem('unrelated', 'must not be shown');
+    app.createDraft();
+    app.save();
+    const assignment = app.assignments[app.assignments.length - 1];
+    app.deleteItem({ assignmentId: assignment.id });
+    const button = Array.from(element.querySelectorAll('button'))
+      .find(value => value.textContent?.trim() === 'View POC storage')!;
+    button.click();
+    fixture.detectChanges();
+    const contents = element.querySelector<HTMLElement>('[aria-label="POC storage contents"]')!;
+    expect(contents.textContent).toContain(assignment.id);
+    expect(contents.textContent).toContain('"isDeleted": true');
+    expect(contents.textContent).not.toContain('must not be shown');
+    const previous = contents.textContent;
+    storage.setItem(STORAGE_KEY, '{"version":2,"branches":{"other":[]}}');
+    element.querySelector<HTMLButtonElement>('.storage-inspector footer button')!.click();
+    fixture.detectChanges();
+    expect(contents.textContent).not.toBe(previous);
+    expect(contents.textContent).toContain('"other": []');
+    element.querySelector<HTMLButtonElement>('.storage-inspector footer button:last-child')!.click();
+    fixture.detectChanges();
+    expect(element.querySelector('.storage-inspector')).toBeNull();
+  });
+
+  it('shows malformed mock data as raw text and reports storage read failures', () => {
+    const fixture = TestBed.createComponent(ScheduleBoardComponent);
+    fixture.detectChanges();
+    const app = fixture.componentInstance;
+    const storage = TestBed.inject(BOARD_STORAGE);
+    storage.setItem(STORAGE_KEY, '{invalid');
+    app.openStorageInspector();
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.querySelector('pre')?.textContent).toBe('{invalid');
+    expect(element.querySelector('.storage-inspector [role="alert"]')?.textContent).toContain('not valid JSON');
+    spyOn(storage, 'getItem').and.throwError('Storage unavailable');
+    spyOn(console, 'error');
+    app.refreshStorageInspector();
+    fixture.detectChanges();
+    expect(element.querySelector('pre')?.textContent).toBe('');
+    expect(element.querySelector('.storage-inspector [role="alert"]')?.textContent).toContain('Storage unavailable');
+  });
+
   it('blocks every public mutation path in kiosk mode', () => {
     const fixture = TestBed.createComponent(ScheduleBoardComponent);
     const app = fixture.componentInstance;
@@ -207,5 +259,9 @@ describe('Schedule board POC', () => {
     expect(app.clipboard).toBeNull();
     expect(app.scheduler!.readOnly).toBeTrue();
     expect((fixture.nativeElement as HTMLElement).querySelector('.context-menu')).toBeNull();
+    app.openStorageInspector();
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).querySelector('.storage-inspector')).toBeNull();
+    expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('View POC storage');
   });
 });

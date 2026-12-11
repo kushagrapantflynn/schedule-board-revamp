@@ -78,7 +78,7 @@ export const projects: Project[] = [
   { id: 102, name: 'South Wing' },
 ];
 
-const STORAGE_KEY = 'schedule-board-api:v2';
+export const STORAGE_KEY = 'schedule-board-api:v2';
 const own = (value: object, key: PropertyKey): boolean =>
   Object.prototype.hasOwnProperty.call(value, key);
 
@@ -101,6 +101,14 @@ export function effectiveTimes(
 
 export class ScheduleBoardApi {
   constructor(private readonly storage: Storage = globalThis.localStorage) {}
+
+  readRawStorage(): string | null {
+    try {
+      return this.storage.getItem(STORAGE_KEY);
+    } catch (error) {
+      throw new Error(`Unable to read schedule board storage: ${this.message(error)}`);
+    }
+  }
 
   list(
     branchCode: string,
@@ -450,12 +458,7 @@ export class ScheduleBoardApi {
   }
 
   private readState(): StoredState {
-    let raw: string | null;
-    try {
-      raw = this.storage.getItem(STORAGE_KEY);
-    } catch (error) {
-      throw new Error(`Unable to read schedule board storage: ${this.message(error)}`);
-    }
+    const raw = this.readRawStorage();
     if (raw === null) {
       return { version: 2, branches: Object.create(null) as BranchState };
     }

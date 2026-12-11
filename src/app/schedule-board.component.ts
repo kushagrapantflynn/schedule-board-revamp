@@ -3,8 +3,9 @@ import { AfterViewInit, Component, ElementRef, InjectionToken, OnDestroy, OnInit
 import { FormsModule } from '@angular/forms';
 import { Scheduler, SchedulerEventModel, SchedulerResourceModel } from '@bryntum/schedulerpro';
 import {
-  ScheduleBoardApi, ProjectAssignment, WorkerSchedule, crews, employees, projects, effectiveTimes
+  ScheduleBoardApi, ProjectAssignment, WorkerSchedule, STORAGE_KEY, crews, employees, projects, effectiveTimes
 } from './schedule-board-api';
+import { STORAGE_INSPECTOR_ENABLED } from './storage-inspector.config';
 
 interface BoardRow {
   id: string;
@@ -52,6 +53,10 @@ export const BOARD_STORAGE = new InjectionToken<Storage>('Schedule board POC sto
   providedIn: 'root', factory: () => window.localStorage
 });
 
+export const STORAGE_INSPECTOR = new InjectionToken<boolean>('Development storage inspector', {
+  providedIn: 'root', factory: () => STORAGE_INSPECTOR_ENABLED
+});
+
 function localInput(value: string): string {
   const date = new Date(value);
   const offset = date.getTimezoneOffset() * 60000;
@@ -80,6 +85,7 @@ export class ScheduleBoardComponent implements OnInit, AfterViewInit, OnDestroy 
   readonly projects = projects;
   readonly branchCode = '22';
   readonly kiosk = new URLSearchParams(window.location.search).get('kiosk') === 'true';
+  readonly storageKey = STORAGE_KEY;
   api?: ScheduleBoardApi;
   scheduler?: Scheduler;
   assignments: ProjectAssignment[] = [];
@@ -92,13 +98,21 @@ export class ScheduleBoardComponent implements OnInit, AfterViewInit, OnDestroy 
   clipboard: (BoardItem & { projectId: number }) | null = null;
   pasteDraft: { assignmentId: string; employeeId: number } | null = null;
   recoveryRequested = false;
+  storageInspectorOpen = false;
+  storageSnapshot = '';
+  storageSnapshotError = '';
   private readonly rows = new Map<string, BoardRow>();
   private readonly items = new Map<string, BoardItem>();
   private readonly storage = inject(BOARD_STORAGE);
+  private readonly inspectorEnabled = inject(STORAGE_INSPECTOR);
   private draggedProjectId?: number;
   private destroyed = false;
   private readonly start = new Date();
   private readonly end = new Date();
+
+  get storageInspectorEnabled(): boolean {
+    return this.inspectorEnabled && !this.kiosk;
+  }
 
   ngOnInit(): void {
     this.start.setHours(0, 0, 0, 0);
@@ -203,6 +217,38 @@ export class ScheduleBoardComponent implements OnInit, AfterViewInit, OnDestroy 
       throw new Error('The mock schedule service is unavailable.');
     }
     return this.api;
+  }
+
+  openStorageInspector(): void {
+    if (!this.storageInspectorEnabled) {
+      return;
+    }
+    this.storageInspectorOpen = true;
+    this.refreshStorageInspector();
+  }
+
+  refreshStorageInspector(): void {
+    if (!this.storageInspectorEnabled || !this.storageInspectorOpen) {
+      return;
+    }
+    this.storageSnapshotError = '';
+    try {
+      const raw = this.service().readRawStorage();
+      if (raw === null) {
+        this.storageSnapshot = 'No POC data has been saved yet.';
+        return;
+      }
+      try {
+        this.storageSnapshot = JSON.stringify(JSON.parse(raw), null, 2);
+      } catch {
+        this.storageSnapshot = raw;
+        this.storageSnapshotError = 'Stored data is not valid JSON; showing the raw value.';
+      }
+    } catch (error: unknown) {
+      this.storageSnapshot = '';
+      this.storageSnapshotError = error instanceof Error ? error.message : 'Unable to read POC storage.';
+      console.error('Schedule board POC storage inspector:', error);
+    }
   }
 
   reload(): void {

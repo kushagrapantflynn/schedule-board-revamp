@@ -15,6 +15,10 @@ namespace. Use **Reset sample data** to reset the selected demo branch. Legacy
 behavior and endpoints are not changed; there are no dual writes or migration.
 Invalid stored data produces a visible error; **Recover POC storage** offers an
 explicit confirmation to clear all synthetic POC branches without touching other storage.
+In development builds, **View POC storage** displays a read-only snapshot of the
+mock's browser storage, including all demo branches and soft-deleted assignments.
+Use **Refresh** to read it again. The inspector is not available in kiosk mode or
+production builds.
 
 - Drag a project onto a primary foreman row, or click a project, to create an
   assignment. Choose workers from any crew; no workers is also valid.
